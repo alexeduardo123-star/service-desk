@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import KanbanCard from "../components/KanbanCard";
 import Botao from "../components/Botao";
 import CabecalhoPagina from "../components/CabecalhoPagina";
-import InputField from "../components/InputField";
+import CampoBusca from "../components/CampoBusca";
 import LinkBotao from "../components/LinkBotao";
 import SelectField from "../components/SelectField";
 import { Carregando, ErroCarregar } from "../components/Estados";
@@ -18,6 +18,8 @@ import { CORES_STATUS } from "../constants/cores";
 import { ROTULO_SETOR_RESPONSAVEL, TODOS_OS_SETORES, opcoesSetor } from "../utils/setor";
 import { COLUNAS_KANBAN, acaoAoMover, agruparPorStatus, filtrarTickets, moverTicket } from "../utils/kanban";
 import { alterarFiltroComSetor, categoriasDoSetor, opcoesCategoria } from "../utils/categoria";
+import { useDebounce } from "../hooks/useDebounce";
+import { ATRASO_BUSCA, PLACEHOLDER_BUSCA } from "../utils/buscaChamados";
 
 const FILTROS_VAZIOS = { busca: "", prioridadeId: "", categoriaId: "", departamentoId: "", apenasMeus: false, apenasAtrasados: false };
 
@@ -36,26 +38,39 @@ export default function Kanban() {
   const [arrastandoId, setArrastandoId] = useState(null);
   const [colunaSobre, setColunaSobre] = useState(null);
 
+  // A busca (número, palavras, pessoas) é feita pela API, como na lista de
+  // chamados; os outros filtros são aplicados aqui no quadro.
+  const busca = useDebounce(filtros.busca.trim(), ATRASO_BUSCA);
+  // Só a resposta do pedido mais recente vale (busca digitada em sequência).
+  const ultimoPedido = useRef(0);
+
   const carregar = useCallback(async () => {
+    const pedido = ++ultimoPedido.current;
     try {
       // Mais antigos primeiro: dentro de cada coluna, quem espera há mais tempo
       // fica no topo (agruparPorStatus preserva a ordem que veio da API).
-      setTickets(await ticketService.listar({ ordem: "antigos" }));
+      const lista = await ticketService.listar({ ordem: "antigos", ...(busca ? { q: busca } : {}) });
+      if (pedido !== ultimoPedido.current) return;
+      setTickets(lista);
       setFalhou(false);
     } catch {
+      if (pedido !== ultimoPedido.current) return;
       setFalhou(true);
       notificar("Erro ao carregar os chamados", "erro");
     } finally {
-      setCarregando(false);
+      if (pedido === ultimoPedido.current) setCarregando(false);
     }
-  }, [notificar]);
+  }, [notificar, busca]);
 
   useEffect(() => {
     Promise.resolve().then(carregar);
+  }, [carregar]);
+
+  useEffect(() => {
     prioridadeService.listar().then(setPrioridades).catch(() => {});
     categoriaService.listar().then(setCategorias).catch(() => {});
     departamentoService.listar().then(setDepartamentos).catch(() => {});
-  }, [carregar]);
+  }, []);
 
   const colunas = useMemo(
     () => agruparPorStatus(filtrarTickets(tickets, { ...filtros, usuarioId: usuario.id })),
@@ -120,14 +135,13 @@ export default function Kanban() {
       </CabecalhoPagina>
 
       <div role="search" aria-label="Filtros do quadro" className="mb-4 grid grid-cols-1 items-end gap-3 rounded-lg border border-gray-200 bg-white p-3 sm:flex sm:flex-wrap">
-        <div className="sm:w-56">
-          <InputField
-            label="Buscar"
-            placeholder="Título, descrição ou #número"
-            value={filtros.busca}
-            onChange={(e) => alterarFiltro("busca", e.target.value)}
-          />
-        </div>
+        <CampoBusca
+          label="Buscar"
+          className="sm:w-72"
+          placeholder={PLACEHOLDER_BUSCA}
+          value={filtros.busca}
+          onChange={(valor) => alterarFiltro("busca", valor)}
+        />
         <div className="sm:w-40">
           <SelectField
             label="Prioridade"

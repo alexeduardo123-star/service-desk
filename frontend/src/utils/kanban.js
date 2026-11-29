@@ -47,10 +47,10 @@ export function moverTicket(tickets, id, novoStatus, agora = new Date()) {
   );
 }
 
-export function filtrarTickets(tickets, { busca = "", prioridadeId = "", categoriaId = "", departamentoId = "", apenasMeus = false, apenasAtrasados = false, usuarioId = null }, agora = new Date()) {
-  const termo = busca.trim().toLowerCase();
+// A busca por texto/número não é feita aqui: o quadro manda ?q= para a API, que
+// procura também nos comentários e nos nomes (mesma busca da lista de chamados).
+export function filtrarTickets(tickets, { prioridadeId = "", categoriaId = "", departamentoId = "", apenasMeus = false, apenasAtrasados = false, usuarioId = null }, agora = new Date()) {
   return tickets.filter((t) => {
-    if (termo && !`${t.titulo} ${t.descricao ?? ""} #${t.id}`.toLowerCase().includes(termo)) return false;
     if (prioridadeId && t.prioridade?.id !== Number(prioridadeId)) return false;
     if (categoriaId && t.categoria?.id !== Number(categoriaId)) return false;
     if (departamentoId && t.departamento?.id !== Number(departamentoId)) return false;

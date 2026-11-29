@@ -7,6 +7,7 @@ import Botao from "../components/Botao";
 import Logo from "../components/Logo";
 import MenuConfiguracoes from "../components/MenuConfiguracoes";
 import SinoNotificacoes from "../components/SinoNotificacoes";
+import BuscaRapida from "../components/BuscaRapida";
 import configuracaoService from "../services/configuracaoService";
 import permissaoService from "../services/permissaoService";
 import { temPermissao } from "../utils/permissoes";
@@ -141,6 +142,7 @@ export default function AppLayout() {
               {usuario?.nome} <span className="text-gray-500">— {PAPEL_LABEL[usuario?.papel]}</span>
             </p>
           </div>
+          <BuscaRapida />
           <div className="flex shrink-0 items-center gap-3 sm:gap-4">
             <SinoNotificacoes />
             <MenuConfiguracoes usuario={usuario} />

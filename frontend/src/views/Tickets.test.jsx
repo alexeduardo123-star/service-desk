@@ -34,9 +34,9 @@ function listarComoApi({ status, departamentoId } = {}) {
 const filtroSetor = () => screen.getByRole("combobox", { name: "Setor responsável" });
 const ultimaBusca = () => ticketService.listar.mock.calls.at(-1)[0];
 
-function renderizar() {
+function renderizar(url = "/tickets") {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[url]}>
       <Tickets />
     </MemoryRouter>
   );
@@ -126,5 +126,57 @@ describe("Tickets: filtro de setor responsável", () => {
 
     expect(screen.getByText("Página 1 de 2 — 12 registros")).toBeInTheDocument();
     expect(screen.queryByText("Fin 0")).not.toBeInTheDocument();
+  });
+});
+
+describe("Tickets: busca", () => {
+  const campoBusca = () => screen.getByRole("searchbox", { name: "Buscar chamados" });
+
+  it("depois de uma pausa na digitação, manda ?q= para a API", async () => {
+    renderizar();
+    await screen.findByText("Página 1 de 3 — 25 registros");
+
+    fireEvent.change(campoBusca(), { target: { value: "#105" } });
+    // Ainda dentro do debounce: a busca não foi enviada.
+    expect(ultimaBusca().q).toBeUndefined();
+
+    await waitFor(() => expect(ultimaBusca()).toEqual({ ordem: "antigos", q: "#105" }));
+  });
+
+  it("busca que já vem na URL preenche o campo e vai para a API", async () => {
+    renderizar("/tickets?q=vpn&status=ABERTO");
+
+    await waitFor(() => expect(ultimaBusca()).toEqual({ ordem: "antigos", status: "ABERTO", q: "vpn" }));
+    expect(campoBusca()).toHaveValue("vpn");
+    expect(screen.getByRole("button", { name: "Aberto" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("sem resultado, mostra a mensagem com o termo buscado", async () => {
+    ticketService.listar.mockResolvedValue([]);
+    renderizar("/tickets?q=impressora");
+
+    expect(await screen.findByText('Nenhum chamado encontrado para "impressora".')).toBeInTheDocument();
+  });
+
+  it("o botão de limpar apaga a busca", async () => {
+    renderizar("/tickets?q=vpn");
+    await waitFor(() => expect(ultimaBusca().q).toBe("vpn"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Limpar busca" }));
+
+    expect(campoBusca()).toHaveValue("");
+    await waitFor(() => expect(ultimaBusca()).toEqual({ ordem: "antigos" }));
+  });
+
+  it("buscar volta para a página 1", async () => {
+    renderizar();
+    await screen.findByText("Página 1 de 3 — 25 registros");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    expect(screen.getByText("Página 2 de 3 — 25 registros")).toBeInTheDocument();
+
+    fireEvent.change(campoBusca(), { target: { value: "TI" } });
+
+    expect(await screen.findByText("Página 1 de 3 — 25 registros")).toBeInTheDocument();
+    await waitFor(() => expect(ultimaBusca().q).toBe("TI"));
   });
 });

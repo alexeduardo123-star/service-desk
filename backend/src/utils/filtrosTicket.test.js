@@ -1,5 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { montarFiltroTickets, montarOrdenacaoTickets, fechadosNoFim, ORDENS_VALIDAS } from "./filtrosTicket.js";
+import {
+  montarFiltroTickets,
+  montarOrdenacaoTickets,
+  fechadosNoFim,
+  ORDENS_VALIDAS,
+  filtroDeBusca,
+  numeroDoChamado,
+  termosDaBusca,
+} from "./filtrosTicket.js";
 
 const ADMIN = { id: 1, papel: "ADMIN" };
 const SOLICITANTE = { id: 9, papel: "SOLICITANTE" };
@@ -56,10 +64,19 @@ describe("montarFiltroTickets", () => {
     expect(montarFiltroTickets({ tecnicoId: "7" }, ADMIN).tecnicoId).toBe(7);
   });
 
-  it("busca texto no título e na descrição", () => {
+  it("busca texto em título, descrição, comentários, pessoas, assunto, categoria e setor", () => {
     const where = montarFiltroTickets({ q: "  notebook " }, ADMIN);
-    expect(where.OR).toHaveLength(2);
-    expect(where.OR[0].titulo.contains).toBe("notebook");
+    expect(where.AND).toHaveLength(1);
+    const campos = where.AND[0].OR.map((c) => Object.keys(c)[0]);
+    expect(campos).toEqual(["titulo", "descricao", "comentarios", "solicitante", "tecnico", "assunto", "categoria", "departamento"]);
+    expect(where.AND[0].OR[0].titulo).toEqual({ contains: "notebook", mode: "insensitive" });
+    expect(where.AND[0].OR[2].comentarios).toEqual({ some: { mensagem: { contains: "notebook", mode: "insensitive" } } });
+  });
+
+  it("busca combina com os outros filtros e com a regra do solicitante", () => {
+    const where = montarFiltroTickets({ q: "vpn", status: "ABERTO", departamentoId: "1" }, { id: 5, papel: "SOLICITANTE" });
+    expect(where).toMatchObject({ solicitanteId: 5, status: "ABERTO", departamentoId: 1 });
+    expect(where.AND).toHaveLength(1);
   });
 
   it("período: 'ate' só com data vai até o fim do dia", () => {
@@ -165,5 +182,44 @@ describe("fechadosNoFim", () => {
 
     expect(fechadosNoFim(fechados).map((t) => t.id)).toEqual([1, 2]);
     expect(fechadosNoFim(abertos).map((t) => t.id)).toEqual([3, 4]);
+  });
+});
+
+describe("busca de chamados", () => {
+  it("numeroDoChamado entende 123 e #123", () => {
+    expect(numeroDoChamado("123")).toBe(123);
+    expect(numeroDoChamado("#123")).toBe(123);
+    expect(numeroDoChamado("12a")).toBeNull();
+    expect(numeroDoChamado("0")).toBeNull();
+    expect(numeroDoChamado("99999999999")).toBeNull();
+  });
+
+  it("termosDaBusca separa as palavras, sem repetir e sem # sozinho", () => {
+    expect(termosDaBusca("  VPN  juliana vpn # ")).toEqual(["vpn", "juliana"]);
+    expect(termosDaBusca("")).toEqual([]);
+    expect(termosDaBusca(undefined)).toEqual([]);
+  });
+
+  it("termosDaBusca corta em 100 caracteres", () => {
+    expect(termosDaBusca("a".repeat(150))[0]).toHaveLength(100);
+  });
+
+  it("sem busca não filtra", () => {
+    expect(filtroDeBusca("   ")).toBeNull();
+    expect(montarFiltroTickets({ q: "" }, ADMIN).AND).toBeUndefined();
+  });
+
+  it("número procura pelo id exato e também no texto", () => {
+    const [condicao] = filtroDeBusca("#42");
+    expect(condicao.OR[0]).toEqual({ id: 42 });
+    expect(condicao.OR[1].titulo.contains).toBe("42");
+  });
+
+  it("várias palavras: todas precisam aparecer (uma condição por palavra)", () => {
+    const condicoes = filtroDeBusca("vpn juliana");
+    expect(condicoes).toHaveLength(2);
+    expect(condicoes[0].OR[0].titulo.contains).toBe("vpn");
+    expect(condicoes[1].OR[4].tecnico.nome.contains).toBe("juliana");
+    expect(condicoes[1].OR.some((c) => "id" in c)).toBe(false);
   });
 });

@@ -70,9 +70,8 @@ describe("moverTicket", () => {
 });
 
 describe("filtrarTickets", () => {
-  it("filtra por texto, inclusive pelo número do chamado", () => {
-    expect(filtrarTickets(TICKETS, { busca: "vpn" }, AGORA).map((t) => t.id)).toEqual([2]);
-    expect(filtrarTickets(TICKETS, { busca: "#3" }, AGORA).map((t) => t.id)).toEqual([3]);
+  it("ignora a busca por texto (quem busca é a API)", () => {
+    expect(filtrarTickets(TICKETS, { busca: "vpn" }, AGORA)).toHaveLength(TICKETS.length);
   });
 
   it("filtra por prioridade e categoria", () => {

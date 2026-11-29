@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { chamadoAntigo } from "../components/cardsChamado.fixtures";
 
@@ -68,5 +68,22 @@ describe("Kanban: filtro de setor responsável", () => {
 
     expect(within(coluna("Aberto")).getByText("Solicitação de férias")).toBeInTheDocument();
     expect(within(coluna("Em andamento")).getByText("Nenhum chamado")).toBeInTheDocument();
+  });
+});
+
+describe("Kanban: busca", () => {
+  it("manda a busca para a API (?q=), a mesma da lista de chamados", async () => {
+    renderizar();
+    await screen.findByText("Notebook não liga");
+    expect(ticketService.listar).toHaveBeenLastCalledWith({ ordem: "antigos" });
+
+    ticketService.listar.mockResolvedValue([CHAMADOS[1]]);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar" }), { target: { value: "juliana" } });
+
+    await waitFor(() => expect(ticketService.listar).toHaveBeenLastCalledWith({ ordem: "antigos", q: "juliana" }));
+    // O quadro mostra o que a API devolveu, sem filtrar o texto de novo aqui
+    // (a palavra pode estar num comentário ou no nome do atendente).
+    expect(await screen.findByText("VPN não conecta")).toBeInTheDocument();
+    expect(screen.queryByText("Notebook não liga")).not.toBeInTheDocument();
   });
 });

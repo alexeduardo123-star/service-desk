@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import ticketService from "../services/ticketService";
 import departamentoService from "../services/departamentoService";
 import TicketCard from "../components/TicketCard";
@@ -12,6 +13,9 @@ import Paginacao from "../components/Paginacao";
 import { paginar } from "../utils/paginar";
 import { lerPreferencias } from "../utils/preferencias";
 import { ROTULO_SETOR_RESPONSAVEL, TODOS_OS_SETORES, opcoesSetor } from "../utils/setor";
+import { useDebounce } from "../hooks/useDebounce";
+import CampoBusca from "../components/CampoBusca";
+import { ATRASO_BUSCA, PLACEHOLDER_BUSCA, comParametros, textoVazioDaBusca } from "../utils/buscaChamados";
 
 const ORDENS = [
   { value: "antigos", label: "Mais antigos primeiro" },
@@ -20,18 +24,53 @@ const ORDENS = [
 
 export default function Tickets() {
   const [tickets, setTickets] = useState([]);
-  const [statusFiltro, setStatusFiltro] = useState("");
+  // Os filtros ficam na URL (/tickets?q=vpn&status=ABERTO&departamentoId=1):
+  // recarregar a página ou mandar o link mantém a mesma lista.
+  const [params, setParams] = useSearchParams();
+  const statusFiltro = Object.values(StatusTicket).includes(params.get("status")) ? params.get("status") : "";
   // Setor responsável pelo atendimento (Ticket.departamentoId), filtrado na API.
-  const [setorFiltro, setSetorFiltro] = useState("");
-  const [departamentos, setDepartamentos] = useState([]);
+  const setorFiltro = params.get("departamentoId") ?? "";
   // Padrão: quem está esperando há mais tempo aparece primeiro. A ordenação é
   // feita pelo backend (?ordem=), que também joga os fechados para o fim.
-  const [ordem, setOrdem] = useState("antigos");
+  const ordem = params.get("ordem") === "recentes" ? "recentes" : "antigos";
+  // Busca por número, palavras e pessoas, feita pela API (?q=).
+  const q = params.get("q") ?? "";
+  const [departamentos, setDepartamentos] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [falhou, setFalhou] = useState(false);
   // Incrementado pelo "Tentar de novo" para refazer a busca.
   const [tentativa, setTentativa] = useState(0);
   const [pagina, setPagina] = useState(1);
+
+  // O campo de busca é atualizado na hora; a URL (e a API), só depois de uma
+  // pausa na digitação.
+  const [textoBusca, setTextoBusca] = useState(q);
+  const buscaAtrasada = useDebounce(textoBusca.trim(), ATRASO_BUSCA);
+  // Se a URL mudar por fora (busca rápida do topo, voltar do navegador), o
+  // campo acompanha.
+  const [qExibido, setQExibido] = useState(q);
+  if (q !== qExibido) {
+    setQExibido(q);
+    setTextoBusca(q);
+  }
+
+  // Qualquer filtro novo volta para a primeira página.
+  const chaveFiltros = `${statusFiltro}|${setorFiltro}|${ordem}|${q}`;
+  const [chaveAnterior, setChaveAnterior] = useState(chaveFiltros);
+  if (chaveFiltros !== chaveAnterior) {
+    setChaveAnterior(chaveFiltros);
+    setPagina(1);
+  }
+
+  function atualizarFiltros(mudancas) {
+    setParams((atuais) => comParametros(atuais, mudancas), { replace: true });
+  }
+
+  useEffect(() => {
+    setParams((atuais) => ((atuais.get("q") ?? "") === buscaAtrasada ? atuais : comParametros(atuais, { q: buscaAtrasada })), {
+      replace: true,
+    });
+  }, [buscaAtrasada, setParams]);
 
   useEffect(() => {
     // Só a resposta da busca mais recente vale: trocando status e setor em
@@ -42,7 +81,12 @@ export default function Tickets() {
     // dentro do corpo do efeito (react-hooks/set-state-in-effect).
     Promise.resolve().then(() => atual && setCarregando(true));
     ticketService
-      .listar({ ordem, ...(statusFiltro ? { status: statusFiltro } : {}), ...(setorFiltro ? { departamentoId: setorFiltro } : {}) })
+      .listar({
+        ordem,
+        ...(statusFiltro ? { status: statusFiltro } : {}),
+        ...(setorFiltro ? { departamentoId: setorFiltro } : {}),
+        ...(q ? { q } : {}),
+      })
       .then((lista) => {
         if (!atual) return;
         setTickets(lista);
@@ -53,25 +97,22 @@ export default function Tickets() {
     return () => {
       atual = false;
     };
-  }, [statusFiltro, setorFiltro, ordem, tentativa]);
+  }, [statusFiltro, setorFiltro, ordem, q, tentativa]);
 
   useEffect(() => {
     departamentoService.listar().then(setDepartamentos).catch(() => {});
   }, []);
 
   function mudarFiltro(status) {
-    setStatusFiltro(status);
-    setPagina(1);
+    atualizarFiltros({ status });
   }
 
   function mudarSetor(setor) {
-    setSetorFiltro(setor);
-    setPagina(1);
+    atualizarFiltros({ departamentoId: setor });
   }
 
   function mudarOrdem(novaOrdem) {
-    setOrdem(novaOrdem);
-    setPagina(1);
+    atualizarFiltros({ ordem: novaOrdem === "recentes" ? "recentes" : "" });
   }
 
   const { itens, ...paginacao } = paginar(tickets, pagina, lerPreferencias().itensPorPagina);
@@ -81,6 +122,14 @@ export default function Tickets() {
       <CabecalhoPagina titulo="Chamados">
         <LinkBotao to="/tickets/novo">Novo chamado</LinkBotao>
       </CabecalhoPagina>
+
+      <CampoBusca
+        label="Buscar chamados"
+        className="mb-4 max-w-xl"
+        value={textoBusca}
+        onChange={setTextoBusca}
+        placeholder={PLACEHOLDER_BUSCA}
+      />
 
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div role="group" aria-label="Filtrar por status" className="flex flex-wrap gap-2">
@@ -129,7 +178,7 @@ export default function Tickets() {
       ) : falhou ? (
         <ErroCarregar texto="Não foi possível carregar os chamados." onTentarDeNovo={() => setTentativa((t) => t + 1)} />
       ) : tickets.length === 0 ? (
-        <Vazio texto="Nenhum chamado encontrado." />
+        <Vazio texto={textoVazioDaBusca(q)} />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {itens.map((ticket) => (
