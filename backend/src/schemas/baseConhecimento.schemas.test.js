@@ -6,6 +6,12 @@ describe("listarArtigosQuerySchema", () => {
     expect(listarArtigosQuerySchema.parse({})).toEqual({});
   });
 
+  it("converte o setor e ignora setor vazio", () => {
+    expect(listarArtigosQuerySchema.parse({ departamentoId: "2" })).toEqual({ departamentoId: 2 });
+    expect(listarArtigosQuerySchema.parse({ departamentoId: "" })).toEqual({});
+    expect(listarArtigosQuerySchema.safeParse({ departamentoId: "x" }).success).toBe(false);
+  });
+
   it("limpa a busca e converte a categoria", () => {
     expect(listarArtigosQuerySchema.parse({ q: "  vpn  ", categoriaId: "3" })).toEqual({ q: "vpn", categoriaId: 3 });
   });

@@ -64,6 +64,7 @@ npm install
 cp .env.example .env        # ajuste DATABASE_URL/JWT_SECRET se necessário
 npx prisma migrate dev      # cria as tabelas
 node prisma/seed.js         # popula usuários/categorias/prioridades de teste
+npm run seed:artigos        # (opcional) alimenta a base de conhecimento num banco que já existe
 npm run dev                 # nodemon server.js, porta 3000
 ```
 

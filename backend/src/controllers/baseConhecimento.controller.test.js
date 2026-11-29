@@ -44,6 +44,14 @@ describe("baseConhecimento.controller: listar", () => {
     });
   });
 
+  it("filtra pelo setor da categoria e traz o setor junto", async () => {
+    await listar({ query: { departamentoId: "2" }, user: USUARIO }, mockRes(), throwingNext);
+
+    const args = prisma.baseConhecimento.findMany.mock.calls[0][0];
+    expect(args.where).toEqual({ categoria: { departamentoId: 2 } });
+    expect(args.include.categoria).toEqual({ include: { departamento: { select: { id: true, nome: true } } } });
+  });
+
   it("query inválida dá 400 sem ir ao banco", async () => {
     const res = mockRes();
 

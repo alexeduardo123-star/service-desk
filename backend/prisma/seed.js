@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
 import { setorResponsavel } from "../src/utils/setorResponsavel.js";
 import { garantirCategorias } from "./dados/categorias.js";
+import { garantirArtigos } from "./dados/artigosBase.js";
 
 const prisma = new PrismaClient();
 
@@ -144,16 +145,10 @@ async function main() {
     });
   }
 
-  if ((await prisma.baseConhecimento.count()) === 0) {
-    await prisma.baseConhecimento.create({
-      data: {
-        titulo: "Como resetar a senha de rede",
-        conteudo: "Acesse o portal interno, clique em 'Esqueci minha senha' e siga as instruções enviadas por email.",
-        categoriaId: categoriaHardware.id,
-        autorId: tecnico.id,
-      },
-    });
-  }
+  // Base de conhecimento: artigos de todos os setores (prisma/dados/artigosBase.js).
+  // Só cria os que faltam (pelo título), então não duplica em seeds seguintes.
+  const artigosCriados = await garantirArtigos(prisma, { categoriaPorNome, autorId: admin.id });
+  if (artigosCriados > 0) console.log(`Base de conhecimento: ${artigosCriados} artigo(s) criado(s).`);
 
   // Dados de demonstração para o dashboard e os relatórios terem o que mostrar:
   // ~36 chamados espalhados pelos últimos 30 dias. Gerador pseudoaleatório com

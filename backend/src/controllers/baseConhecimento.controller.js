@@ -3,8 +3,9 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { listarArtigosQuerySchema, sugestoesQuerySchema } from "../schemas/baseConhecimento.schemas.js";
 import { extrairPalavras, gerarTrecho, ordenarSugestoes, termosDeBusca } from "../utils/sugestaoArtigos.js";
 
+// A categoria vem com o setor, para a tela mostrar "TI · Rede".
 const include = {
-  categoria: true,
+  categoria: { include: { departamento: { select: { id: true, nome: true } } } },
   autor: { select: { id: true, nome: true } },
 };
 
@@ -27,11 +28,12 @@ function contemAlgum(termos) {
 export const listar = asyncHandler(async (req, res) => {
   const consulta = listarArtigosQuerySchema.safeParse(req.query);
   if (!consulta.success) return consultaInvalida(res, consulta);
-  const { q, categoriaId } = consulta.data;
+  const { q, categoriaId, departamentoId } = consulta.data;
 
   const where = {
     ...(q && { OR: contemAlgum([q]) }),
     ...(categoriaId && { categoriaId }),
+    ...(departamentoId && { categoria: { departamentoId } }),
   };
   const artigos = await prisma.baseConhecimento.findMany({ where, include, orderBy: { createdAt: "desc" } });
   res.json(artigos);

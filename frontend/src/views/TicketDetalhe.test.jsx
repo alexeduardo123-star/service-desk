@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 const notificar = vi.fn();
 let usuarioLogado;
@@ -482,3 +482,55 @@ describe("TicketDetalhe: formulário do assunto", () => {
   });
 });
 
+describe("TicketDetalhe: criar artigo a partir do chamado", () => {
+  // Página falsa da base só para conferir o que chega no state da navegação.
+  function DestinoKb() {
+    const { state } = useLocation();
+    return <pre data-testid="artigo">{JSON.stringify(state?.artigoInicial)}</pre>;
+  }
+
+  function renderizarComKb() {
+    return render(
+      <MemoryRouter initialEntries={["/tickets/7"]}>
+        <Routes>
+          <Route path="/tickets/:id" element={<TicketDetalhe />} />
+          <Route path="/kb" element={<DestinoKb />} />
+        </Routes>
+      </MemoryRouter>
+    );
+  }
+
+  const FECHADO = chamado({
+    status: "FECHADO",
+    closedAt: "2026-11-19T10:00:00Z",
+    categoria: { id: 3, nome: "Rede" },
+    comentarios: [{ id: 1, usuario: { id: 20, nome: "Téc" }, mensagem: "Senha expirada, redefinida.", createdAt: "2026-11-19T09:00:00Z" }],
+  });
+
+  it("chamado fechado: abre a base com o rascunho do artigo", async () => {
+    ticketService.buscar.mockResolvedValue(FECHADO);
+    renderizarComKb();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Criar artigo a partir deste chamado" }));
+
+    const artigo = JSON.parse(screen.getByTestId("artigo").textContent);
+    expect(artigo.titulo).toBe("VPN não conecta");
+    expect(artigo.categoriaId).toBe("3");
+    expect(artigo.conteudo).toContain("Problema: Desde ontem");
+    expect(artigo.conteudo).toContain("Solução: Senha expirada, redefinida.");
+  });
+
+  it("não aparece em chamado aberto nem para quem não gerencia a base", async () => {
+    ticketService.buscar.mockResolvedValue(chamado());
+    const { unmount } = renderizarComKb();
+    await screen.findByText("Desde ontem");
+    expect(screen.queryByRole("button", { name: "Criar artigo a partir deste chamado" })).not.toBeInTheDocument();
+    unmount();
+
+    usuarioLogado = SOLICITANTE;
+    ticketService.buscar.mockResolvedValue({ ...FECHADO, solicitante: { id: 10, nome: "Ana" } });
+    renderizarComKb();
+    await screen.findByText("Desde ontem");
+    expect(screen.queryByRole("button", { name: "Criar artigo a partir deste chamado" })).not.toBeInTheDocument();
+  });
+});

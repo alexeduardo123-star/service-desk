@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import baseConhecimentoService from "../services/baseConhecimentoService";
 import { useDebounce } from "../hooks/useDebounce";
 import categoriaService from "../services/categoriaService";
+import departamentoService from "../services/departamentoService";
 import Botao from "../components/Botao";
 import CabecalhoPagina from "../components/CabecalhoPagina";
 import InputField from "../components/InputField";
@@ -12,20 +14,34 @@ import { useAuth } from "../auth/useAuth";
 import { temPermissao } from "../utils/permissoes";
 import { formatDate } from "../utils/formatDate";
 import { useNotification } from "../store/useNotification";
+import { alterarFiltroComSetor, categoriasDoSetor, opcoesCategoria } from "../utils/categoria";
+import { opcoesSetor } from "../utils/setor";
+
+const FILTROS_VAZIOS = { departamentoId: "", categoriaId: "" };
 
 export default function BaseConhecimento() {
   const [artigos, setArtigos] = useState([]);
   const [categorias, setCategorias] = useState([]);
-  const [form, setForm] = useState(null);
+  const [departamentos, setDepartamentos] = useState([]);
+  const location = useLocation();
+  const navigate = useNavigate();
+  // Vindo de "Criar artigo a partir deste chamado", o cadastro já abre
+  // preenchido (problema + solução) para revisar antes de publicar.
+  const artigoDoChamado = location.state?.artigoInicial ?? null;
+  const [form, setForm] = useState(() => (artigoDoChamado ? { titulo: "", conteudo: "", categoriaId: "", ...artigoDoChamado } : null));
+  const [veioDeChamado, setVeioDeChamado] = useState(Boolean(artigoDoChamado));
   const [carregando, setCarregando] = useState(true);
   const [falhou, setFalhou] = useState(false);
   const [busca, setBusca] = useState("");
-  const [categoriaFiltro, setCategoriaFiltro] = useState("");
+  // Setor e categoria: trocar o setor limpa a categoria que não é dele.
+  const [filtros, setFiltros] = useState(FILTROS_VAZIOS);
+  const categoriaFiltro = filtros.categoriaId;
+  const setorFiltro = filtros.departamentoId;
   const { usuario } = useAuth();
   const { notificar } = useNotification();
   const podeEscrever = temPermissao(usuario, "base.gerenciar");
   const buscaAtrasada = useDebounce(busca.trim(), 300);
-  const filtrando = Boolean(buscaAtrasada || categoriaFiltro);
+  const filtrando = Boolean(buscaAtrasada || categoriaFiltro || setorFiltro);
   // Numera as buscas: se a pessoa digita rápido, uma resposta antiga que chegue
   // depois não sobrescreve a lista da busca mais nova.
   const ultimaBusca = useRef(0);
@@ -34,7 +50,7 @@ export default function BaseConhecimento() {
     const numero = ++ultimaBusca.current;
     setCarregando(true);
     try {
-      const lista = await baseConhecimentoService.listar({ q: buscaAtrasada, categoriaId: categoriaFiltro });
+      const lista = await baseConhecimentoService.listar({ q: buscaAtrasada, categoriaId: categoriaFiltro, departamentoId: setorFiltro });
       if (numero === ultimaBusca.current) {
         setArtigos(lista);
         setFalhou(false);
@@ -51,14 +67,21 @@ export default function BaseConhecimento() {
 
   useEffect(() => {
     categoriaService.listar().then(setCategorias).catch(() => {});
+    departamentoService.listar().then(setDepartamentos).catch(() => {});
   }, []);
+
+  // O rascunho vindo do chamado já foi usado: tira do histórico para não
+  // reabrir o cadastro ao recarregar a página.
+  useEffect(() => {
+    if (artigoDoChamado) navigate(location.pathname, { replace: true, state: null });
+  }, [artigoDoChamado, location.pathname, navigate]);
 
   useEffect(() => {
     // Agendada como microtask para não disparar setState de forma síncrona
     // dentro do corpo do efeito (react-hooks/set-state-in-effect).
     Promise.resolve().then(carregar);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [buscaAtrasada, categoriaFiltro]);
+  }, [buscaAtrasada, categoriaFiltro, setorFiltro]);
 
   async function salvar(e) {
     e.preventDefault();
@@ -69,6 +92,7 @@ export default function BaseConhecimento() {
       });
       notificar("Artigo publicado");
       setForm(null);
+      setVeioDeChamado(false);
       carregar();
     } catch (err) {
       notificar(err.response?.data?.erro || "Erro ao publicar", "erro");
@@ -96,10 +120,15 @@ export default function BaseConhecimento() {
 
       {form && (
         <form onSubmit={salvar} className="mb-6 flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4">
+          {veioDeChamado && (
+            <p role="status" className="rounded-md bg-blue-50 p-2 text-sm text-blue-900">
+              Rascunho criado a partir do chamado. Revise o texto (tire nomes e dados pessoais) antes de publicar.
+            </p>
+          )}
           <InputField label="Título" value={form.titulo} onChange={(e) => setForm({ ...form, titulo: e.target.value })} required />
           <TextAreaField
             label="Conteúdo"
-            rows={4}
+            rows={veioDeChamado ? 8 : 4}
             value={form.conteudo}
             onChange={(e) => setForm({ ...form, conteudo: e.target.value })}
             required
@@ -109,11 +138,11 @@ export default function BaseConhecimento() {
             placeholder="Nenhuma"
             value={form.categoriaId}
             onChange={(e) => setForm({ ...form, categoriaId: e.target.value })}
-            options={categorias.map((c) => ({ value: c.id, label: c.nome }))}
+            options={opcoesCategoria(categorias, { comSetor: true })}
           />
           <div className="flex flex-wrap gap-2">
             <Botao type="submit">Publicar</Botao>
-            <Botao type="button" variante="secundario" onClick={() => setForm(null)}>Cancelar</Botao>
+            <Botao type="button" variante="secundario" onClick={() => { setForm(null); setVeioDeChamado(false); }}>Cancelar</Botao>
           </div>
         </form>
       )}
@@ -129,13 +158,22 @@ export default function BaseConhecimento() {
             onChange={(e) => setBusca(e.target.value)}
           />
         </div>
+        <div className="sm:w-48">
+          <SelectField
+            label="Filtrar por setor"
+            placeholder="Todos os setores"
+            value={setorFiltro}
+            onChange={(e) => setFiltros((f) => alterarFiltroComSetor(f, "departamentoId", e.target.value, categorias))}
+            options={opcoesSetor(departamentos)}
+          />
+        </div>
         <div className="sm:w-56">
           <SelectField
             label="Filtrar por categoria"
             placeholder="Todas"
             value={categoriaFiltro}
-            onChange={(e) => setCategoriaFiltro(e.target.value)}
-            options={categorias.map((c) => ({ value: c.id, label: c.nome }))}
+            onChange={(e) => setFiltros((f) => ({ ...f, categoriaId: e.target.value }))}
+            options={opcoesCategoria(categoriasDoSetor(categorias, setorFiltro), { comSetor: !setorFiltro })}
           />
         </div>
       </div>
@@ -164,6 +202,7 @@ export default function BaseConhecimento() {
               </div>
               <p className="mt-2 whitespace-pre-line text-sm text-gray-700">{artigo.conteudo}</p>
               <p className="mt-2 text-xs text-gray-500">
+                {artigo.categoria?.departamento?.nome && `${artigo.categoria.departamento.nome} · `}
                 {artigo.categoria?.nome && `${artigo.categoria.nome} · `}
                 por {artigo.autor?.nome} em {formatDate(artigo.createdAt)}
               </p>

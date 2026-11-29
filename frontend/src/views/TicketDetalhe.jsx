@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import ticketService from "../services/ticketService";
 import comentarioService from "../services/comentarioService";
 import usuarioService from "../services/usuarioService";
@@ -21,11 +21,13 @@ import { STATUS_SELECIONAVEIS, podeRetomar, podeSuspender } from "../utils/suspe
 import { formatarResposta } from "../utils/respostasFormulario";
 import { aguardandoAprovacao, bloqueadoPorAprovacao, podeDecidirAprovacao } from "../utils/aprovacao";
 import { useNotification } from "../store/useNotification";
+import { artigoDoChamado, podeCriarArtigo } from "../utils/artigoDoChamado";
 
 export default function TicketDetalhe() {
   const { id } = useParams();
   const { usuario } = useAuth();
   const { notificar } = useNotification();
+  const navigate = useNavigate();
   const [ticket, setTicket] = useState(null);
   const [tecnicos, setTecnicos] = useState([]);
   const [mensagem, setMensagem] = useState("");
@@ -249,6 +251,17 @@ export default function TicketDetalhe() {
           <span>Aberto em: {formatDate(ticket.createdAt)}</span>
           {ticket.closedAt && <span>Fechado em: {formatDate(ticket.closedAt)}</span>}
         </div>
+        {podeCriarArtigo(usuario, ticket) && (
+          // Chamado resolvido vira rascunho de artigo (problema + solução) para revisar e publicar.
+          <Botao
+            type="button"
+            variante="secundario"
+            className="mt-4"
+            onClick={() => navigate("/kb", { state: { artigoInicial: artigoDoChamado(ticket) } })}
+          >
+            Criar artigo a partir deste chamado
+          </Botao>
+        )}
       </div>
 
       {ticket.respostasFormulario?.length > 0 && (

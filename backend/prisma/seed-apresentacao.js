@@ -12,6 +12,7 @@ import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
 import { setorResponsavel } from "../src/utils/setorResponsavel.js";
 import { garantirCategorias, setorDaCategoria } from "./dados/categorias.js";
+import { alimentarBaseConhecimento } from "./dados/artigosBase.js";
 
 const prisma = new PrismaClient();
 
@@ -546,6 +547,9 @@ async function gerarFornecedoresEContratos() {
 async function main() {
   await gerarUsuariosEChamados();
   await gerarFornecedoresEContratos();
+  // Artigos da base de conhecimento (só os que faltam, pelo título).
+  const artigos = await alimentarBaseConhecimento(prisma);
+  if (artigos > 0) console.log(`Base de conhecimento: ${artigos} artigo(s) criado(s).`);
 }
 
 main()

@@ -7,12 +7,18 @@ const categoriaOpcional = vazioComoAusente(
   z.coerce.number({ message: "Categoria inválida" }).int("Categoria inválida").positive("Categoria inválida").optional()
 );
 
-// GET /base-conhecimento?q=&categoriaId=
+const setorOpcional = vazioComoAusente(
+  z.coerce.number({ message: "Setor inválido" }).int("Setor inválido").positive("Setor inválido").optional()
+);
+
+// GET /base-conhecimento?q=&categoriaId=&departamentoId=
+// departamentoId: artigos das categorias daquele setor.
 export const listarArtigosQuerySchema = z.object({
   q: vazioComoAusente(
     z.string({ message: "Busca inválida" }).trim().max(100, "A busca deve ter no máximo 100 caracteres").optional()
   ),
   categoriaId: categoriaOpcional,
+  departamentoId: setorOpcional,
 });
 
 // GET /base-conhecimento/sugestoes?texto=&categoriaId=
