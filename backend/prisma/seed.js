@@ -2,6 +2,7 @@ import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
 import { setorResponsavel } from "../src/utils/setorResponsavel.js";
+import { garantirCategorias } from "./dados/categorias.js";
 
 const prisma = new PrismaClient();
 
@@ -34,24 +35,30 @@ async function main() {
   const categoriaHardware = await prisma.categoria.upsert({
     where: { id: 1 },
     update: {},
-    create: { id: 1, nome: "Hardware", descricao: "Problemas com equipamentos físicos" },
+    create: { id: 1, nome: "Hardware", descricao: "Problemas com equipamentos físicos", departamentoId: departamentoTI.id },
   });
   await prisma.categoria.upsert({
     where: { id: 2 },
     update: {},
-    create: { id: 2, nome: "Software", descricao: "Problemas com sistemas e aplicativos" },
+    create: { id: 2, nome: "Software", descricao: "Problemas com sistemas e aplicativos", departamentoId: departamentoTI.id },
   });
   await prisma.categoria.upsert({
     where: { id: 3 },
     update: {},
-    create: { id: 3, nome: "Rede", descricao: "Conectividade e acesso à rede" },
+    create: { id: 3, nome: "Rede", descricao: "Conectividade e acesso à rede", departamentoId: departamentoTI.id },
   });
 
-  // Categoria que exige aprovação do gestor do setor (exemplo da atividade de aprovação).
+  // Categoria que exige aprovação do gestor (exemplo da atividade de aprovação).
   await prisma.categoria.upsert({
     where: { id: 4 },
     update: {},
-    create: { id: 4, nome: "Compras e aquisições", descricao: "Pedidos que precisam da aprovação do gestor", exigeAprovacao: true },
+    create: {
+      id: 4,
+      nome: "Compras e aquisições",
+      descricao: "Pedidos que precisam da aprovação do gestor",
+      exigeAprovacao: true,
+      departamentoId: departamentoFinanceiro.id,
+    },
   });
 
   await prisma.prioridade.upsert({
@@ -79,11 +86,16 @@ async function main() {
   // seed:apresentacao cria os mesmos), depois de realinhar as sequences.
   await realinharSequencias();
   const departamentoRH = await buscarOuCriar("departamento", "RH", { descricao: "Recursos Humanos" });
-  await buscarOuCriar("categoria", "Financeiro e pagamentos", { descricao: "Pagamentos, notas fiscais e reembolsos" });
-  await buscarOuCriar("categoria", "Departamento pessoal", { descricao: "Férias, holerite, ponto e benefícios" });
+  await buscarOuCriar("departamento", "Comercial", { descricao: "Vendas e relacionamento com clientes" });
+  await buscarOuCriar("departamento", "Logística", { descricao: "Estoque, expedição e transporte" });
+  await buscarOuCriar("departamento", "Diretoria", { descricao: "Diretoria e administração" });
 
   // Setor responsável pelo atendimento -> id, a partir do tipo de problema.
   const idPorSetor = Object.fromEntries((await prisma.departamento.findMany()).map((d) => [d.nome, d.id]));
+
+  // Categorias de cada setor (prisma/dados/categorias.js): o Financeiro tem
+  // "Reembolso", "Nota fiscal"...; a TI tem "Hardware", "Rede"... Não duplica.
+  const categoriaPorNome = await garantirCategorias(prisma, idPorSetor);
   const setorDoProblema = (problema) => idPorSetor[setorResponsavel(problema) ?? "TI"] ?? departamentoTI.id;
 
   const senhaHash = await bcrypt.hash("123456", 10);
@@ -159,20 +171,28 @@ async function main() {
       create: { nome: "Maria do RH", email: "rh@servicedesk.com", senhaHash, papel: "SOLICITANTE", departamentoId: departamentoRH.id },
     });
 
-    const categoriaPorNome = Object.fromEntries((await prisma.categoria.findMany()).map((c) => [c.nome, c]));
     const prioridades = await prisma.prioridade.findMany();
     const tecnicos = [tecnico, tecnicoRedes];
     const solicitantes = [solicitante, solicitanteRh];
 
-    // Tipos de problema. O setor de cada chamado sai daqui (setorResponsavel):
-    // computador/rede/sistema -> TI, pagamento/nota/reembolso -> Financeiro,
-    // férias/holerite/ponto -> RH. Assim todo setor tem chamado para filtrar.
+    // Tipos de problema por categoria. O setor de cada chamado é o setor da
+    // categoria (Reembolso -> Financeiro, Férias -> RH, Rede -> TI). Assim todo
+    // setor tem chamado para filtrar.
     const TITULOS = {
-      Hardware: ["Monitor sem imagem", "Teclado com teclas travando", "Impressora não imprime", "Mouse não funciona", "Computador reiniciando sozinho"],
+      Hardware: ["Monitor sem imagem", "Teclado com teclas travando", "Mouse não funciona", "Computador reiniciando sozinho"],
       Software: ["Erro ao abrir o ERP", "Office pede ativação", "Antivírus bloqueando sistema", "Instalar leitor de PDF", "Sistema de ponto fora do ar"],
       Rede: ["Sem acesso à internet", "Wi-Fi caindo toda hora", "VPN não conecta", "Pasta de rede inacessível", "Ponto de rede sem sinal"],
-      "Financeiro e pagamentos": ["Pagamento de fornecedor em atraso", "Nota fiscal com valor divergente", "Reembolso de despesa de viagem", "Boleto com vencimento errado"],
-      "Departamento pessoal": ["Solicitação de férias", "Holerite com desconto indevido", "Ajuste de ponto", "Inclusão de dependente no plano de saúde"],
+      Impressoras: ["Impressora não imprime", "Toner da impressora acabou"],
+      "Contas a pagar": ["Pagamento de fornecedor em atraso", "Boleto com vencimento errado"],
+      "Nota fiscal": ["Nota fiscal com valor divergente"],
+      Reembolso: ["Reembolso de despesa de viagem"],
+      Férias: ["Solicitação de férias"],
+      "Folha de pagamento": ["Holerite com desconto indevido"],
+      Ponto: ["Ajuste de ponto"],
+      Benefícios: ["Inclusão de dependente no plano de saúde"],
+      Pedidos: ["Pedido de venda travado no sistema"],
+      Transporte: ["Entrega atrasada para cliente"],
+      Estoque: ["Reposição de material de escritório"],
     };
     const categorias = Object.keys(TITULOS).map((nome) => categoriaPorNome[nome]).filter(Boolean);
 
@@ -218,7 +238,7 @@ async function main() {
           descricao: `${titulo}. Chamado de demonstração gerado pelo seed.`,
           status,
           solicitanteId: solicitanteDoChamado.id,
-          departamentoId: setorDoProblema({ categoria, titulo }),
+          departamentoId: categoria.departamentoId ?? setorDoProblema({ categoria, titulo }),
           tecnicoId: tecnicoDoChamado?.id ?? null,
           categoriaId: categoria.id,
           prioridadeId: prioridade.id,

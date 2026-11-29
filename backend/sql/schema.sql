@@ -50,7 +50,10 @@ CREATE TABLE "categorias" (
     "id"        SERIAL PRIMARY KEY,
     "nome"      TEXT NOT NULL,
     "descricao" TEXT,
-    "exigeAprovacao" BOOLEAN NOT NULL DEFAULT FALSE
+    "exigeAprovacao" BOOLEAN NOT NULL DEFAULT FALSE,
+    -- Setor responsável que atende a categoria (sem setor = vale para todos).
+    "departamentoId" INTEGER REFERENCES "departamentos" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+    UNIQUE ("departamentoId", "nome")
 );
 
 CREATE TABLE "prioridades" (
@@ -226,3 +229,4 @@ CREATE INDEX "idx_tickets_assunto" ON "tickets" ("assuntoId");
 CREATE INDEX "idx_agendamentos_atendente_inicio" ON "agendamentos" ("atendenteId", "inicio");
 CREATE INDEX "idx_agendamentos_ticket" ON "agendamentos" ("ticketId");
 CREATE INDEX "idx_ticket_colaboradores_usuario" ON "ticket_colaboradores" ("usuarioId");
+CREATE INDEX "idx_categorias_departamento" ON "categorias" ("departamentoId");

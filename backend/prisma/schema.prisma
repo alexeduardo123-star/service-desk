@@ -102,6 +102,7 @@ model Departamento {
   usuarios     Usuario[]
   equipamentos Equipamento[]
   tickets      Ticket[]
+  categorias   Categoria[]
 
   @@map("departamentos")
 }
@@ -112,10 +113,17 @@ model Categoria {
   descricao      String?
   // Chamados desta categoria só andam depois que o gestor do setor aprova.
   exigeAprovacao Boolean @default(false)
+  // Setor responsável que atende esta categoria. Ao abrir um chamado só
+  // aparecem as categorias do setor escolhido. Opcional no banco por causa das
+  // categorias antigas (sem setor = vale para todos); o cadastro exige.
+  departamentoId Int?
+  departamento   Departamento? @relation(fields: [departamentoId], references: [id], onDelete: Restrict)
 
   tickets Ticket[]
   artigos BaseConhecimento[]
 
+  @@unique([departamentoId, nome])
+  @@index([departamentoId])
   @@map("categorias")
 }
 

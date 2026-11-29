@@ -435,6 +435,36 @@ describe("tickets.controller: criar com setor", () => {
 
     expect(prisma.ticket.create.mock.calls[0][0].data.departamentoId).toBeNull();
   });
+
+  it("recusa categoria de outro setor", async () => {
+    prisma.categoria.findUnique.mockResolvedValueOnce({ exigeAprovacao: false, departamentoId: 1 });
+    const res = mockRes();
+
+    await criar({ body: { ...NOVO, departamentoId: 4 }, user: TECNICO }, res, throwingNext);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ erro: "A categoria escolhida não pertence ao setor responsável" });
+    expect(prisma.ticket.create).not.toHaveBeenCalled();
+  });
+
+  it("aceita categoria do setor escolhido", async () => {
+    prisma.categoria.findUnique.mockResolvedValueOnce({ exigeAprovacao: false, departamentoId: 4 });
+    const res = mockRes();
+
+    await criar({ body: { ...NOVO, departamentoId: 4 }, user: TECNICO }, res, throwingNext);
+
+    expect(res.status).toHaveBeenCalledWith(201);
+  });
+
+  it("recusa categoria inexistente", async () => {
+    prisma.categoria.findUnique.mockResolvedValueOnce(null);
+    const res = mockRes();
+
+    await criar({ body: { ...NOVO, departamentoId: 4 }, user: TECNICO }, res, throwingNext);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(prisma.ticket.create).not.toHaveBeenCalled();
+  });
 });
 
 describe("tickets.controller: criar com assunto", () => {

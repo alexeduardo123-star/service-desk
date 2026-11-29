@@ -1,3 +1,5 @@
+import { CATEGORIAS_POR_SETOR } from "../../prisma/dados/categorias.js";
+
 // Setor responsável pelo atendimento de um chamado (Ticket.departamentoId), a
 // partir do tipo de problema. É o setor PARA ONDE o chamado vai, não o de quem
 // abriu: problema de computador vai para a TI mesmo que quem pediu seja do RH.
@@ -7,11 +9,14 @@
 // um banco para outro) ou null quando não dá para saber.
 
 // Categoria -> setor. Os nomes são comparados sem acento e sem maiúsculas.
+// As categorias atuais vêm de prisma/dados/categorias.js (cada uma já tem o seu
+// setor); os nomes antigos continuam aqui para os bancos que ainda os têm.
 const SETOR_POR_CATEGORIA = {
-  hardware: "TI",
-  software: "TI",
-  rede: "TI",
-  acessos: "TI",
+  ...Object.fromEntries(
+    Object.entries(CATEGORIAS_POR_SETOR).flatMap(([setor, categorias]) =>
+      categorias.map(([nome]) => [normalizar(nome), setor])
+    )
+  ),
   "financeiro e pagamentos": "Financeiro",
   "departamento pessoal": "RH",
   "vendas e clientes": "Comercial",

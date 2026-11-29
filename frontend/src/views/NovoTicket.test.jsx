@@ -343,3 +343,44 @@ describe("NovoTicket: formulário do assunto", () => {
   });
 });
 
+describe("NovoTicket: categorias por setor", () => {
+  const CATEGORIAS = [
+    { id: 5, nome: "Hardware", departamentoId: 1 },
+    { id: 7, nome: "Reembolso", departamentoId: 2 },
+    { id: 9, nome: "Outros", departamentoId: null },
+  ];
+  const campoCategoria = () => screen.getByRole("combobox", { name: "Categoria" });
+  const opcoesCategoria = () => within(campoCategoria()).getAllByRole("option").map((o) => o.textContent);
+
+  beforeEach(() => {
+    categoriaService.listar.mockResolvedValue(CATEGORIAS);
+  });
+
+  it("a categoria fica travada até escolher o setor", async () => {
+    renderizar();
+    await screen.findByRole("option", { name: "TI" });
+
+    expect(campoCategoria()).toBeDisabled();
+    expect(opcoesCategoria()[0]).toBe("Escolha o setor primeiro");
+  });
+
+  it("mostra só as categorias do setor escolhido (e as que valem para todos)", async () => {
+    renderizar();
+    await escolherSetor("2");
+
+    expect(campoCategoria()).toBeEnabled();
+    expect(opcoesCategoria()).toEqual(["Selecione…", "Reembolso", "Outros"]);
+  });
+
+  it("trocar o setor limpa a categoria que não é dele", async () => {
+    renderizar();
+    await escolherSetor("1");
+    fireEvent.change(campoCategoria(), { target: { value: "5" } });
+    expect(campoCategoria()).toHaveValue("5");
+
+    fireEvent.change(campoSetor(), { target: { value: "2" } });
+
+    expect(campoCategoria()).toHaveValue("");
+    expect(opcoesCategoria()).not.toContain("Hardware");
+  });
+});

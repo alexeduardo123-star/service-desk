@@ -16,6 +16,7 @@ import { AJUDA_SETOR_RESPONSAVEL, ROTULO_SETOR_RESPONSAVEL, opcoesSetor } from "
 import FormularioPreenchimento from "../components/FormularioPreenchimento";
 import SugestoesArtigos from "../components/SugestoesArtigos";
 import { opcoesAssunto, prioridadeDoAssunto } from "../utils/assunto";
+import { categoriaAposTrocarSetor, categoriasDoSetor, opcoesCategoria } from "../utils/categoria";
 import { respostasIniciais, validarRespostas } from "../utils/respostasFormulario";
 
 export default function NovoTicket() {
@@ -54,6 +55,14 @@ export default function NovoTicket() {
   // O assunto não tem categoria; o serviço e o nome dele entram no texto da sugestão.
   const assuntoEscolhido = assuntos.find((a) => String(a.id) === String(assuntoId));
   const textoDoAssunto = assuntoEscolhido ? `${assuntoEscolhido.servico?.nome ?? ""} ${assuntoEscolhido.nome}` : "";
+
+  // Cada setor tem as suas categorias: só aparecem as do setor escolhido.
+  const categoriasDisponiveis = categoriasDoSetor(categorias, departamentoId);
+
+  function escolherSetor(id) {
+    setDepartamentoId(id);
+    setCategoriaId((atual) => categoriaAposTrocarSetor(atual, categorias, id));
+  }
 
   function escolherAssunto(id) {
     setAssuntoId(id);
@@ -135,11 +144,23 @@ export default function NovoTicket() {
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <SelectField
-            label="Categoria"
+            label={ROTULO_SETOR_RESPONSAVEL}
             placeholder="Selecione…"
+            value={departamentoId}
+            onChange={(e) => escolherSetor(e.target.value)}
+            ajuda={AJUDA_SETOR_RESPONSAVEL}
+            options={opcoesSetor(departamentos)}
+            required
+          />
+
+          <SelectField
+            label="Categoria"
+            placeholder={departamentoId ? "Selecione…" : "Escolha o setor primeiro"}
             value={categoriaId}
             onChange={(e) => setCategoriaId(e.target.value)}
-            options={categorias.map((c) => ({ value: c.id, label: c.nome }))}
+            disabled={!departamentoId}
+            ajuda={departamentoId && categoriasDisponiveis.length === 0 ? "Este setor ainda não tem categorias cadastradas." : undefined}
+            options={opcoesCategoria(categoriasDisponiveis)}
             required
           />
 
@@ -151,16 +172,6 @@ export default function NovoTicket() {
             disabled={prioridadeDefinidaPeloAssunto}
             ajuda={prioridadeDefinidaPeloAssunto ? "Definida pelo assunto escolhido." : undefined}
             options={prioridades.map((p) => ({ value: p.id, label: p.nome }))}
-            required
-          />
-
-          <SelectField
-            label={ROTULO_SETOR_RESPONSAVEL}
-            placeholder="Selecione…"
-            value={departamentoId}
-            onChange={(e) => setDepartamentoId(e.target.value)}
-            ajuda={AJUDA_SETOR_RESPONSAVEL}
-            options={opcoesSetor(departamentos)}
             required
           />
 

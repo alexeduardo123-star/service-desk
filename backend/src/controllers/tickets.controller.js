@@ -35,6 +35,7 @@ import {
   erroAoAdicionarColaborador,
   erroAoRemoverColaborador,
 } from "../utils/colaboradores.js";
+import { erroCategoriaDoSetor } from "../utils/categoriaSetor.js";
 
 // Colaboradores como vêm do banco; achatarColaboradores deixa só { id, nome }.
 const colaboradoresSelect = {
@@ -113,8 +114,14 @@ export const criar = asyncHandler(async (req, res) => {
   }
   if (!prioridadeId) return res.status(400).json({ erro: "Informe a prioridade do chamado" });
 
+  // A categoria precisa ser do setor responsável escolhido (ou valer para todos).
   // Categoria que exige aprovação: o chamado nasce pendente.
-  const categoria = await prisma.categoria.findUnique({ where: { id: categoriaId }, select: { exigeAprovacao: true } });
+  const categoria = await prisma.categoria.findUnique({
+    where: { id: Number(categoriaId) || 0 },
+    select: { exigeAprovacao: true, departamentoId: true },
+  });
+  const erroCategoria = erroCategoriaDoSetor(categoria, departamentoId);
+  if (erroCategoria) return res.status(400).json({ erro: erroCategoria });
 
   const ticket = await prisma.ticket.create({
     data: {
@@ -142,6 +149,12 @@ export const atualizar = asyncHandler(async (req, res) => {
   if (!podeVer(ticket, req.user)) return res.status(403).json({ erro: "Acesso negado" });
 
   const { titulo, descricao, categoriaId, prioridadeId, equipamentoId } = req.body;
+  // Trocar a categoria: a nova também precisa ser do setor do chamado.
+  if (categoriaId && categoriaId !== ticket.categoriaId) {
+    const categoria = await prisma.categoria.findUnique({ where: { id: Number(categoriaId) || 0 }, select: { departamentoId: true } });
+    const erroCategoria = erroCategoriaDoSetor(categoria, ticket.departamentoId);
+    if (erroCategoria) return res.status(400).json({ erro: erroCategoria });
+  }
   const atualizado = await prisma.ticket.update({
     where: { id: ticket.id },
     data: { titulo, descricao, categoriaId, prioridadeId, equipamentoId },

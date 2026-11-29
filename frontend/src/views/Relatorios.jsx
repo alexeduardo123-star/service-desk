@@ -28,6 +28,7 @@ import { paginar } from "../utils/paginar";
 import { gerarCsv, baixarCsv } from "../utils/csv";
 import { ROTULO_SETOR_RESPONSAVEL, TODOS_OS_SETORES, opcoesSetor } from "../utils/setor";
 import { FILTROS_RELATORIO_VAZIOS, dataDiasAtras, filtrosDoSalvo, limparFiltros, resumirFiltros } from "../utils/relatorioFiltros";
+import { alterarFiltroComSetor, categoriasDoSetor, opcoesCategoria } from "../utils/categoria";
 
 const LINHAS_POR_PAGINA = 10;
 
@@ -124,8 +125,9 @@ export default function Relatorios() {
     }
   }, [gerar, carregarSalvos, isAdmin]);
 
+  // Trocar o setor limpa a categoria que não é dele.
   function alterarFiltro(campo, valor) {
-    setFiltros((atual) => ({ ...atual, [campo]: valor }));
+    setFiltros((atual) => alterarFiltroComSetor(atual, campo, valor, categorias));
   }
 
   function handleGerar(e) {
@@ -250,7 +252,7 @@ export default function Relatorios() {
             placeholder="Todas"
             value={filtros.categoriaId}
             onChange={(e) => alterarFiltro("categoriaId", e.target.value)}
-            options={categorias.map((c) => ({ value: c.id, label: c.nome }))}
+            options={opcoesCategoria(categoriasDoSetor(categorias, filtros.departamentoId), { comSetor: !filtros.departamentoId })}
           />
           <SelectField
             label="Prioridade"

@@ -17,6 +17,7 @@ import { STATUS_LABEL } from "../constants/labels";
 import { CORES_STATUS } from "../constants/cores";
 import { ROTULO_SETOR_RESPONSAVEL, TODOS_OS_SETORES, opcoesSetor } from "../utils/setor";
 import { COLUNAS_KANBAN, acaoAoMover, agruparPorStatus, filtrarTickets, moverTicket } from "../utils/kanban";
+import { alterarFiltroComSetor, categoriasDoSetor, opcoesCategoria } from "../utils/categoria";
 
 const FILTROS_VAZIOS = { busca: "", prioridadeId: "", categoriaId: "", departamentoId: "", apenasMeus: false, apenasAtrasados: false };
 
@@ -101,7 +102,8 @@ export default function Kanban() {
     if (ticket) mover(ticket, destino);
   }
 
-  const alterarFiltro = (campo, valor) => setFiltros((f) => ({ ...f, [campo]: valor }));
+  // Trocar o setor limpa a categoria que não é dele.
+  const alterarFiltro = (campo, valor) => setFiltros((f) => alterarFiltroComSetor(f, campo, valor, categorias));
   const filtrosAtivos = JSON.stringify(filtros) !== JSON.stringify(FILTROS_VAZIOS);
 
   return (
@@ -141,7 +143,7 @@ export default function Kanban() {
             placeholder="Todas"
             value={filtros.categoriaId}
             onChange={(e) => alterarFiltro("categoriaId", e.target.value)}
-            options={categorias.map((c) => ({ value: c.id, label: c.nome }))}
+            options={opcoesCategoria(categoriasDoSetor(categorias, filtros.departamentoId), { comSetor: !filtros.departamentoId })}
           />
         </div>
         <div className="sm:w-44">
