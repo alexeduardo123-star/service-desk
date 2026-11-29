@@ -5,7 +5,6 @@ import categoriaService from "../services/categoriaService";
 import prioridadeService from "../services/prioridadeService";
 import equipamentoService from "../services/equipamentoService";
 import departamentoService from "../services/departamentoService";
-import usuarioService from "../services/usuarioService";
 import assuntoService from "../services/assuntoService";
 import InputField from "../components/InputField";
 import SelectField from "../components/SelectField";
@@ -13,7 +12,7 @@ import TextAreaField from "../components/TextAreaField";
 import CabecalhoPagina from "../components/CabecalhoPagina";
 import Botao from "../components/Botao";
 import { useNotification } from "../store/useNotification";
-import { setorInicial } from "../utils/setor";
+import { AJUDA_SETOR_RESPONSAVEL, ROTULO_SETOR_RESPONSAVEL, opcoesSetor } from "../utils/setor";
 import FormularioPreenchimento from "../components/FormularioPreenchimento";
 import SugestoesArtigos from "../components/SugestoesArtigos";
 import { opcoesAssunto, prioridadeDoAssunto } from "../utils/assunto";
@@ -28,8 +27,9 @@ export default function NovoTicket() {
   const [respostas, setRespostas] = useState({});
   const [prioridadeId, setPrioridadeId] = useState("");
   const [equipamentoId, setEquipamentoId] = useState("");
+  // Setor responsável pelo atendimento (para onde o chamado vai). Começa vazio:
+  // não é o setor de quem abre, a pessoa escolhe quem vai atender.
   const [departamentoId, setDepartamentoId] = useState("");
-  const [usuarioSemSetor, setUsuarioSemSetor] = useState(false);
   const [categorias, setCategorias] = useState([]);
   const [assuntos, setAssuntos] = useState([]);
   const [prioridades, setPrioridades] = useState([]);
@@ -47,16 +47,6 @@ export default function NovoTicket() {
     assuntoService.listar().then(setAssuntos).catch(() => {});
     equipamentoService.listar().then(setEquipamentos);
     departamentoService.listar().then(setDepartamentos);
-    // O setor vem do perfil (o usuário guardado no login não tem o setor, e ele
-    // pode ter mudado depois). Só preenche se a pessoa ainda não escolheu.
-    usuarioService
-      .me()
-      .then((perfil) => {
-        const inicial = setorInicial(perfil);
-        setUsuarioSemSetor(!inicial);
-        setDepartamentoId((atual) => atual || inicial);
-      })
-      .catch(() => setUsuarioSemSetor(true));
   }, []);
 
   // Com assunto escolhido, a prioridade vem dele e o campo fica travado.
@@ -87,7 +77,7 @@ export default function NovoTicket() {
   async function handleSubmit(e) {
     e.preventDefault();
     if (!departamentoId) {
-      notificar("Escolha o setor do chamado", "erro");
+      notificar("Escolha o setor responsável pelo chamado", "erro");
       return;
     }
     const erroFormulario = validarRespostas(camposFormulario, respostas);
@@ -165,12 +155,12 @@ export default function NovoTicket() {
           />
 
           <SelectField
-            label="Setor"
+            label={ROTULO_SETOR_RESPONSAVEL}
             placeholder="Selecione…"
             value={departamentoId}
             onChange={(e) => setDepartamentoId(e.target.value)}
-            ajuda={usuarioSemSetor ? "Seu usuário não tem setor cadastrado: escolha o setor do chamado." : undefined}
-            options={departamentos.map((d) => ({ value: d.id, label: d.nome }))}
+            ajuda={AJUDA_SETOR_RESPONSAVEL}
+            options={opcoesSetor(departamentos)}
             required
           />
 

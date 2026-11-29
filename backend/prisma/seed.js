@@ -1,8 +1,23 @@
 import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
+import { setorResponsavel } from "../src/utils/setorResponsavel.js";
 
 const prisma = new PrismaClient();
+
+// Ids fixados manualmente (upsert por id) deixam a sequence do Postgres para
+// trás; realinha para que os próximos INSERTs (seed ou API) não colidam.
+async function realinharSequencias() {
+  for (const tabela of ["departamentos", "categorias", "prioridades"]) {
+    await prisma.$executeRawUnsafe(
+      `SELECT setval(pg_get_serial_sequence('${tabela}', 'id'), COALESCE((SELECT MAX(id) FROM ${tabela}), 1))`
+    );
+  }
+}
+
+async function buscarOuCriar(model, nome, data) {
+  return (await prisma[model].findFirst({ where: { nome } })) ?? prisma[model].create({ data: { nome, ...data } });
+}
 
 async function main() {
   const departamentoTI = await prisma.departamento.upsert({
@@ -60,6 +75,17 @@ async function main() {
     create: { id: 4, nome: "Urgente", nivel: 4, slaHoras: 2 },
   });
 
+  // Setores e categorias além dos fixos acima: buscados pelo nome (o
+  // seed:apresentacao cria os mesmos), depois de realinhar as sequences.
+  await realinharSequencias();
+  const departamentoRH = await buscarOuCriar("departamento", "RH", { descricao: "Recursos Humanos" });
+  await buscarOuCriar("categoria", "Financeiro e pagamentos", { descricao: "Pagamentos, notas fiscais e reembolsos" });
+  await buscarOuCriar("categoria", "Departamento pessoal", { descricao: "Férias, holerite, ponto e benefícios" });
+
+  // Setor responsável pelo atendimento -> id, a partir do tipo de problema.
+  const idPorSetor = Object.fromEntries((await prisma.departamento.findMany()).map((d) => [d.nome, d.id]));
+  const setorDoProblema = (problema) => idPorSetor[setorResponsavel(problema) ?? "TI"] ?? departamentoTI.id;
+
   const senhaHash = await bcrypt.hash("123456", 10);
 
   const admin = await prisma.usuario.upsert({
@@ -100,7 +126,8 @@ async function main() {
         categoriaId: categoriaHardware.id,
         prioridadeId: prioridadeMedia.id,
         equipamentoId: equipamento.id,
-        departamentoId: solicitante.departamentoId,
+        // Setor que ATENDE (problema de computador -> TI), não o de quem abriu.
+        departamentoId: setorDoProblema({ categoria: categoriaHardware, titulo: "Notebook não liga" }),
       },
     });
   }
@@ -129,19 +156,25 @@ async function main() {
     const solicitanteRh = await prisma.usuario.upsert({
       where: { email: "rh@servicedesk.com" },
       update: {},
-      create: { nome: "Maria do RH", email: "rh@servicedesk.com", senhaHash, papel: "SOLICITANTE", departamentoId: departamentoFinanceiro.id },
+      create: { nome: "Maria do RH", email: "rh@servicedesk.com", senhaHash, papel: "SOLICITANTE", departamentoId: departamentoRH.id },
     });
 
-    const categorias = await prisma.categoria.findMany();
+    const categoriaPorNome = Object.fromEntries((await prisma.categoria.findMany()).map((c) => [c.nome, c]));
     const prioridades = await prisma.prioridade.findMany();
     const tecnicos = [tecnico, tecnicoRedes];
     const solicitantes = [solicitante, solicitanteRh];
 
+    // Tipos de problema. O setor de cada chamado sai daqui (setorResponsavel):
+    // computador/rede/sistema -> TI, pagamento/nota/reembolso -> Financeiro,
+    // férias/holerite/ponto -> RH. Assim todo setor tem chamado para filtrar.
     const TITULOS = {
       Hardware: ["Monitor sem imagem", "Teclado com teclas travando", "Impressora não imprime", "Mouse não funciona", "Computador reiniciando sozinho"],
       Software: ["Erro ao abrir o ERP", "Office pede ativação", "Antivírus bloqueando sistema", "Instalar leitor de PDF", "Sistema de ponto fora do ar"],
       Rede: ["Sem acesso à internet", "Wi-Fi caindo toda hora", "VPN não conecta", "Pasta de rede inacessível", "Ponto de rede sem sinal"],
+      "Financeiro e pagamentos": ["Pagamento de fornecedor em atraso", "Nota fiscal com valor divergente", "Reembolso de despesa de viagem", "Boleto com vencimento errado"],
+      "Departamento pessoal": ["Solicitação de férias", "Holerite com desconto indevido", "Ajuste de ponto", "Inclusão de dependente no plano de saúde"],
     };
+    const categorias = Object.keys(TITULOS).map((nome) => categoriaPorNome[nome]).filter(Boolean);
 
     let semente = 42;
     const aleatorio = () => {
@@ -177,7 +210,7 @@ async function main() {
 
       const tecnicoDoChamado = status === "ABERTO" ? null : sortear(tecnicos);
       const solicitanteDoChamado = sortear(solicitantes);
-      const titulo = sortear(TITULOS[categoria.nome] ?? TITULOS.Software);
+      const titulo = sortear(TITULOS[categoria.nome]);
 
       const ticket = await prisma.ticket.create({
         data: {
@@ -185,7 +218,7 @@ async function main() {
           descricao: `${titulo}. Chamado de demonstração gerado pelo seed.`,
           status,
           solicitanteId: solicitanteDoChamado.id,
-          departamentoId: solicitanteDoChamado.departamentoId,
+          departamentoId: setorDoProblema({ categoria, titulo }),
           tecnicoId: tecnicoDoChamado?.id ?? null,
           categoriaId: categoria.id,
           prioridadeId: prioridade.id,
@@ -280,23 +313,20 @@ async function main() {
     console.log(`Prioridade Média definida em ${assuntosSemPrioridade.count} assunto(s) que estavam sem prioridade.`);
   }
 
-  // Chamados criados antes do campo de setor existir (seeds anteriores) ficam
-  // com o setor de quem abriu. Só preenche o que está vazio: rodar de novo não
-  // muda nada e não sobrescreve setor escolhido na tela.
-  const semSetor = await prisma.$executeRaw`
-    UPDATE "tickets" AS t SET "departamentoId" = u."departamentoId"
-    FROM "usuarios" AS u
-    WHERE t."solicitanteId" = u."id" AND t."departamentoId" IS NULL AND u."departamentoId" IS NOT NULL`;
-  if (semSetor > 0) console.log(`Setor preenchido em ${semSetor} chamado(s) que estavam sem setor.`);
-
-  // Ids foram fixados manualmente acima (upsert por id) para dados de
-  // referência estáveis; realinha as sequences do Postgres para que os
-  // próximos INSERTs (feitos pela API) não colidam com esses ids.
-  for (const tabela of ["departamentos", "categorias", "prioridades"]) {
-    await prisma.$executeRawUnsafe(
-      `SELECT setval(pg_get_serial_sequence('${tabela}', 'id'), COALESCE((SELECT MAX(id) FROM ${tabela}), 1))`
-    );
+  // Chamados criados antes do campo de setor existir ficam com o setor que
+  // ATENDE aquele tipo de problema (não com o setor de quem abriu). Só preenche
+  // o que está vazio: rodar de novo não muda nada e não sobrescreve setor
+  // escolhido na tela.
+  const semSetor = await prisma.ticket.findMany({
+    where: { departamentoId: null },
+    select: { id: true, titulo: true, descricao: true, categoria: { select: { nome: true } } },
+  });
+  for (const t of semSetor) {
+    await prisma.ticket.update({ where: { id: t.id }, data: { departamentoId: setorDoProblema(t) } });
   }
+  if (semSetor.length > 0) console.log(`Setor responsável preenchido em ${semSetor.length} chamado(s) que estavam sem setor.`);
+
+  await realinharSequencias();
 
   console.log("Seed concluído. Usuários de teste (senha para todos: 123456):");
   console.log(`  ADMIN:       ${admin.email}`);

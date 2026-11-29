@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   avisarAprovacaoDecidida,
+  avisarAprovacaoPendente,
   avisarColaboradorAdicionado,
   avisarComentario,
   avisarTicketEncaminhado,
@@ -509,5 +510,29 @@ describe("avisarColaboradorAdicionado", () => {
     await avisarColaboradorAdicionado(ABERTO, { id: 20, nome: "Téc" }, 30, deps);
 
     expect(deps.prisma.notificacao.createMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("avisarAprovacaoPendente", () => {
+  it("avisa os gestores do setor do solicitante, não do setor que atende", async () => {
+    const deps = depsFalsas({ equipe: [{ id: 30, nome: "Gê", email: "g@x", ativo: true }] });
+    const ticket = { ...TICKET, departamentoId: 1, solicitante: { id: 10, nome: "Ana", departamentoId: 3 } };
+
+    await avisarAprovacaoPendente(ticket, { id: 10, nome: "Ana" }, deps);
+
+    expect(deps.prisma.usuario.findMany.mock.calls[0][0].where).toEqual({ papel: "GESTOR", ativo: true, departamentoId: 3 });
+    expect(deps.prisma.notificacao.createMany).toHaveBeenCalledTimes(1);
+    const [notificacao] = deps.prisma.notificacao.createMany.mock.calls[0][0].data;
+    expect(notificacao).toMatchObject({ usuarioId: 30, tipo: "TICKET_APROVACAO", ticketId: 7 });
+  });
+
+  it("solicitante sem setor: o pedido vai para os administradores", async () => {
+    const deps = depsFalsas({ equipe: [{ id: 1, nome: "Adm", email: "a@x", ativo: true }] });
+    const ticket = { ...TICKET, departamentoId: 1, solicitante: { id: 10, nome: "Ana", departamentoId: null } };
+
+    await avisarAprovacaoPendente(ticket, { id: 10, nome: "Ana" }, deps);
+
+    expect(deps.prisma.usuario.findMany).toHaveBeenCalledTimes(1);
+    expect(deps.prisma.usuario.findMany.mock.calls[0][0].where).toEqual({ papel: "ADMIN", ativo: true });
   });
 });

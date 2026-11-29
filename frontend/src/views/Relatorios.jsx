@@ -26,7 +26,7 @@ import { formatDate } from "../utils/formatDate";
 import { formatarHoras } from "../utils/charts";
 import { paginar } from "../utils/paginar";
 import { gerarCsv, baixarCsv } from "../utils/csv";
-import { opcoesSetor } from "../utils/setor";
+import { ROTULO_SETOR_RESPONSAVEL, TODOS_OS_SETORES, opcoesSetor } from "../utils/setor";
 import { FILTROS_RELATORIO_VAZIOS, dataDiasAtras, filtrosDoSalvo, limparFiltros, resumirFiltros } from "../utils/relatorioFiltros";
 
 const LINHAS_POR_PAGINA = 10;
@@ -44,7 +44,7 @@ const COLUNAS_CSV = [
   { rotulo: "Status", valor: (l) => STATUS_LABEL[l.status] ?? l.status },
   { rotulo: "Categoria", valor: (l) => l.categoria },
   { rotulo: "Prioridade", valor: (l) => l.prioridade },
-  { rotulo: "Setor", valor: (l) => l.setor },
+  { rotulo: ROTULO_SETOR_RESPONSAVEL, valor: (l) => l.setor },
   { rotulo: "Solicitante", valor: (l) => l.solicitante },
   { rotulo: "Atendente", valor: (l) => l.tecnico },
   { rotulo: "Aberto em", valor: (l) => formatDate(l.criadoEm) },
@@ -260,8 +260,8 @@ export default function Relatorios() {
             options={prioridades.map((p) => ({ value: p.id, label: p.nome }))}
           />
           <SelectField
-            label="Setor"
-            placeholder="Todos"
+            label={ROTULO_SETOR_RESPONSAVEL}
+            placeholder={TODOS_OS_SETORES}
             value={filtros.departamentoId}
             onChange={(e) => alterarFiltro("departamentoId", e.target.value)}
             options={opcoesSetor(departamentos)}
@@ -468,7 +468,7 @@ export default function Relatorios() {
                       <th scope="col" className="py-2 pr-3">Status</th>
                       <th scope="col" className="py-2 pr-3">Categoria</th>
                       <th scope="col" className="py-2 pr-3">Prioridade</th>
-                      <th scope="col" className="py-2 pr-3">Setor</th>
+                      <th scope="col" className="py-2 pr-3">{ROTULO_SETOR_RESPONSAVEL}</th>
                       <th scope="col" className="py-2 pr-3">Solicitante</th>
                       <th scope="col" className="py-2 pr-3">Atendente</th>
                       <th scope="col" className="py-2 pr-3">Aberto em</th>

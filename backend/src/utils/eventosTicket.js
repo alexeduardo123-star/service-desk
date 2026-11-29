@@ -8,6 +8,7 @@ import {
   filtrarDestinatarios,
   notificarUsuarios,
 } from "./notificar.js";
+import { setorDaAprovacao } from "./aprovacao.js";
 
 const STATUS_LABEL = {
   ABERTO: "Aberto",
@@ -308,11 +309,11 @@ export function avisarTicketRetomado(ticket, autor, deps = DEPS_PADRAO) {
   );
 }
 
-// Chamado de categoria com aprovação: avisa os gestores do setor (o time de
-// atendimento só é avisado depois que o gestor aprova).
+// Chamado de categoria com aprovação: avisa os gestores do setor de quem pediu
+// (ver setorDaAprovacao; o time de atendimento só é avisado depois que o gestor aprova).
 export function avisarAprovacaoPendente(ticket, autor, deps = DEPS_PADRAO) {
   return executar("avisarAprovacaoPendente", async () => {
-    const gestores = await buscarGestoresDoSetor(ticket.departamentoId, deps);
+    const gestores = await buscarGestoresDoSetor(setorDaAprovacao(ticket), deps);
     await notificarUsuarios(
       {
         destinatarios: gestores,

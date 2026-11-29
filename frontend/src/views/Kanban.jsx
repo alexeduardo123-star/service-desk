@@ -15,7 +15,7 @@ import departamentoService from "../services/departamentoService";
 import { temPermissao } from "../utils/permissoes";
 import { STATUS_LABEL } from "../constants/labels";
 import { CORES_STATUS } from "../constants/cores";
-import { opcoesSetor } from "../utils/setor";
+import { ROTULO_SETOR_RESPONSAVEL, TODOS_OS_SETORES, opcoesSetor } from "../utils/setor";
 import { COLUNAS_KANBAN, acaoAoMover, agruparPorStatus, filtrarTickets, moverTicket } from "../utils/kanban";
 
 const FILTROS_VAZIOS = { busca: "", prioridadeId: "", categoriaId: "", departamentoId: "", apenasMeus: false, apenasAtrasados: false };
@@ -144,10 +144,10 @@ export default function Kanban() {
             options={categorias.map((c) => ({ value: c.id, label: c.nome }))}
           />
         </div>
-        <div className="sm:w-40">
+        <div className="sm:w-44">
           <SelectField
-            label="Setor"
-            placeholder="Todos"
+            label={ROTULO_SETOR_RESPONSAVEL}
+            placeholder={TODOS_OS_SETORES}
             value={filtros.departamentoId}
             onChange={(e) => alterarFiltro("departamentoId", e.target.value)}
             options={opcoesSetor(departamentos)}

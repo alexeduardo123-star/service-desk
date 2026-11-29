@@ -11,7 +11,7 @@ import { STATUS_LABEL } from "../constants/labels";
 import Paginacao from "../components/Paginacao";
 import { paginar } from "../utils/paginar";
 import { lerPreferencias } from "../utils/preferencias";
-import { opcoesSetor } from "../utils/setor";
+import { ROTULO_SETOR_RESPONSAVEL, TODOS_OS_SETORES, opcoesSetor } from "../utils/setor";
 
 const ORDENS = [
   { value: "antigos", label: "Mais antigos primeiro" },
@@ -21,6 +21,7 @@ const ORDENS = [
 export default function Tickets() {
   const [tickets, setTickets] = useState([]);
   const [statusFiltro, setStatusFiltro] = useState("");
+  // Setor responsável pelo atendimento (Ticket.departamentoId), filtrado na API.
   const [setorFiltro, setSetorFiltro] = useState("");
   const [departamentos, setDepartamentos] = useState([]);
   // Padrão: quem está esperando há mais tempo aparece primeiro. A ordenação é
@@ -33,17 +34,25 @@ export default function Tickets() {
   const [pagina, setPagina] = useState(1);
 
   useEffect(() => {
+    // Só a resposta da busca mais recente vale: trocando status e setor em
+    // sequência, uma resposta atrasada (ex.: "Aberto" sem setor) não pode
+    // sobrescrever a lista de "Aberto + TI".
+    let atual = true;
     // Agendada como microtask para não disparar setState de forma síncrona
     // dentro do corpo do efeito (react-hooks/set-state-in-effect).
-    Promise.resolve().then(() => setCarregando(true));
+    Promise.resolve().then(() => atual && setCarregando(true));
     ticketService
       .listar({ ordem, ...(statusFiltro ? { status: statusFiltro } : {}), ...(setorFiltro ? { departamentoId: setorFiltro } : {}) })
       .then((lista) => {
+        if (!atual) return;
         setTickets(lista);
         setFalhou(false);
       })
-      .catch(() => setFalhou(true))
-      .finally(() => setCarregando(false));
+      .catch(() => atual && setFalhou(true))
+      .finally(() => atual && setCarregando(false));
+    return () => {
+      atual = false;
+    };
   }, [statusFiltro, setorFiltro, ordem, tentativa]);
 
   useEffect(() => {
@@ -96,11 +105,11 @@ export default function Tickets() {
           ))}
         </div>
 
-        <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
+        <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-end">
           <SelectField
-            aria-label="Filtrar por setor"
+            label={ROTULO_SETOR_RESPONSAVEL}
             className="py-1"
-            placeholder="Todos os setores"
+            placeholder={TODOS_OS_SETORES}
             value={setorFiltro}
             onChange={(e) => mudarSetor(e.target.value)}
             options={opcoesSetor(departamentos)}

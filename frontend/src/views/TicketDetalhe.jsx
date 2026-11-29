@@ -243,7 +243,7 @@ export default function TicketDetalhe() {
         <div className="grid grid-cols-1 gap-2 text-xs text-gray-600 sm:grid-cols-2">
           <span>Categoria: {ticket.categoria?.nome}</span>
           <span>Prioridade: {ticket.prioridade?.nome}</span>
-          <span>Setor: {ticket.departamento?.nome || "Não informado"}</span>
+          <span>Setor responsável: {ticket.departamento?.nome || "Não informado"}</span>
           <span>Solicitante: {ticket.solicitante?.nome}</span>
           <span>Atendente: {ticket.tecnico?.nome || "Sem atendente"}</span>
           <span>Aberto em: {formatDate(ticket.createdAt)}</span>
@@ -269,7 +269,7 @@ export default function TicketDetalhe() {
 
       {aguardandoAprovacao(ticket) && (
         <div role="status" className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          <p className="font-medium">Este chamado aguarda a aprovação do gestor do setor.</p>
+          <p className="font-medium">Este chamado aguarda a aprovação do gestor do setor do solicitante.</p>
           <p className="text-xs">Enquanto isso o atendimento fica parado.</p>
 
           {podeDecidirAprovacao(usuario, ticket) && !rejeitando && (

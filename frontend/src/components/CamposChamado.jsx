@@ -50,7 +50,7 @@ export function EtiquetasChamado({ ticket }) {
         <span className={ETIQUETA} title={`${classificacao.titulo}: ${classificacao.texto}`}>{classificacao.texto}</span>
       )}
       {ticket.departamento?.nome && (
-        <span className={ETIQUETA} title={`Setor: ${ticket.departamento.nome}`}>{ticket.departamento.nome}</span>
+        <span className={ETIQUETA} title={`Setor responsável: ${ticket.departamento.nome}`}>{ticket.departamento.nome}</span>
       )}
       <AprovacaoBadge ticket={ticket} />
       {slaVencido(ticket) && <span className="rounded bg-red-100 px-1.5 py-0.5 font-semibold text-red-700">SLA vencido</span>}

@@ -1,10 +1,12 @@
 // "Setor" é o nome que as telas usam para o model Departamento.
+//
+// O setor do chamado (Ticket.departamentoId) é o SETOR RESPONSÁVEL PELO
+// ATENDIMENTO: para onde o chamado vai (TI, Financeiro, RH...). Não é o setor
+// de quem abriu, por isso o campo não vem preenchido com o setor do usuário.
 
-// Setor que já vem marcado ao abrir um chamado: o do usuário logado. Sem setor
-// cadastrado, o campo começa vazio e a pessoa precisa escolher.
-export function setorInicial(perfil) {
-  return perfil?.departamentoId ? String(perfil.departamentoId) : "";
-}
+export const ROTULO_SETOR_RESPONSAVEL = "Setor responsável";
+export const TODOS_OS_SETORES = "Todos os setores";
+export const AJUDA_SETOR_RESPONSAVEL = "Para qual setor é o chamado: quem vai atender (ex.: TI para computador e rede, RH para férias e holerite).";
 
 // Opções do <SelectField> a partir da lista de departamentos da API.
 export function opcoesSetor(departamentos = []) {

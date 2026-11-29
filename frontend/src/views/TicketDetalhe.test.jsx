@@ -359,14 +359,14 @@ describe("TicketDetalhe: setor", () => {
     ticketService.buscar.mockResolvedValue(chamado({ departamento: { id: 2, nome: "Financeiro" } }));
     renderizar();
 
-    expect(await screen.findByText("Setor: Financeiro")).toBeInTheDocument();
+    expect(await screen.findByText("Setor responsável: Financeiro")).toBeInTheDocument();
   });
 
   it("chamado antigo sem setor mostra 'Não informado'", async () => {
     ticketService.buscar.mockResolvedValue(chamado({ departamento: null }));
     renderizar();
 
-    expect(await screen.findByText("Setor: Não informado")).toBeInTheDocument();
+    expect(await screen.findByText("Setor responsável: Não informado")).toBeInTheDocument();
   });
 });
 

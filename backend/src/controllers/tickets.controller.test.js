@@ -499,13 +499,16 @@ describe("tickets.controller: criar com assunto", () => {
 
 describe("tickets.controller: aprovação do gestor", () => {
   const GESTOR = { id: 30, nome: "Gê", papel: "GESTOR" };
+  // Pedido de alguém do setor 3, atendido pela TI (setor 1): quem aprova é o
+  // gestor do setor 3 (setor do solicitante), não o da TI.
+  const SOLICITANTE_DO_PEDIDO = { id: 10, nome: "Ana", departamentoId: 3 };
   const PENDENTE = {
     ...TICKET,
     status: "ABERTO",
     tecnicoId: null,
-    departamentoId: 3,
+    departamentoId: 1,
     aprovacaoStatus: "PENDENTE",
-    solicitante: { id: 10, nome: "Ana" },
+    solicitante: SOLICITANTE_DO_PEDIDO,
   };
   const reqGestor = (body = {}) => ({ params: { id: "7" }, body, user: GESTOR });
 
@@ -564,7 +567,7 @@ describe("tickets.controller: aprovação do gestor", () => {
     expect(prisma.ticket.update).toHaveBeenCalledTimes(2);
   });
 
-  it("gestor do setor aprova: grava aprovador, comenta e avisa solicitante e equipe", async () => {
+  it("gestor do setor do solicitante aprova: grava aprovador, comenta e avisa solicitante e equipe", async () => {
     prisma.ticket.findUnique.mockResolvedValue(PENDENTE);
     prisma.usuario.findUnique.mockResolvedValue({ papel: "GESTOR", departamentoId: 3 });
     prisma.ticket.update.mockImplementation(({ data }) => Promise.resolve({ ...PENDENTE, ...data }));
@@ -582,7 +585,7 @@ describe("tickets.controller: aprovação do gestor", () => {
       data: { ticketId: 7, usuarioId: 30, mensagem: "Chamado aprovado por Gê." },
     });
     expect(eventos.avisarAprovacaoDecidida).toHaveBeenCalledWith(expect.anything(), GESTOR, true);
-    expect(eventos.avisarTicketCriado).toHaveBeenCalledWith(expect.anything(), { id: 10, nome: "Ana" });
+    expect(eventos.avisarTicketCriado).toHaveBeenCalledWith(expect.anything(), SOLICITANTE_DO_PEDIDO);
     expect(res.status).not.toHaveBeenCalled();
   });
 
@@ -595,6 +598,27 @@ describe("tickets.controller: aprovação do gestor", () => {
 
     expect(res.status).toHaveBeenCalledWith(403);
     expect(prisma.ticket.update).not.toHaveBeenCalled();
+  });
+
+  it("gestor do setor que atende o chamado não decide pedido de outro setor (403)", async () => {
+    prisma.ticket.findUnique.mockResolvedValue(PENDENTE);
+    prisma.usuario.findUnique.mockResolvedValue({ papel: "GESTOR", departamentoId: 1 });
+    const res = mockRes();
+
+    await aprovar(reqGestor(), res, throwingNext);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(res.json).toHaveBeenCalledWith({ erro: "Só o gestor do setor do solicitante pode decidir a aprovação" });
+    expect(prisma.ticket.update).not.toHaveBeenCalled();
+  });
+
+  it("include do chamado traz o setor do solicitante (usado na aprovação)", async () => {
+    prisma.categoria.findUnique.mockResolvedValue({ exigeAprovacao: true });
+    prisma.ticket.create.mockImplementation(({ data }) => Promise.resolve({ id: 9, ...data }));
+
+    await criar({ body: { titulo: "Notebook", descricao: "Novo", categoriaId: 8, prioridadeId: 2, departamentoId: 1 }, user: TECNICO }, mockRes(), throwingNext);
+
+    expect(prisma.ticket.create.mock.calls[0][0].include.solicitante).toEqual({ select: { id: true, nome: true, departamentoId: true } });
   });
 
   it("ADMIN decide chamado de qualquer setor", async () => {

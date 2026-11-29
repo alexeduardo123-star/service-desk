@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { opcoesSetor, setorInicial } from "./setor";
+import * as setor from "./setor";
 
-describe("setorInicial", () => {
-  it("usa o setor do usuário logado", () => {
-    expect(setorInicial({ id: 1, departamentoId: 3 })).toBe("3");
+const { ROTULO_SETOR_RESPONSAVEL, TODOS_OS_SETORES, opcoesSetor } = setor;
+
+describe("rótulos do setor responsável", () => {
+  it("o campo e os filtros falam de setor responsável", () => {
+    expect(ROTULO_SETOR_RESPONSAVEL).toBe("Setor responsável");
+    expect(TODOS_OS_SETORES).toBe("Todos os setores");
   });
 
-  it("fica vazio quando o usuário não tem setor", () => {
-    expect(setorInicial({ id: 1, departamentoId: null })).toBe("");
-    expect(setorInicial(null)).toBe("");
+  it("não existe mais setor inicial vindo do usuário logado", () => {
+    expect(setor).not.toHaveProperty("setorInicial");
   });
 });
 

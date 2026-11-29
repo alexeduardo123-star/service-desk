@@ -162,8 +162,9 @@ model Ticket {
   prioridade          Prioridade      @relation(fields: [prioridadeId], references: [id])
   equipamentoId       Int?
   equipamento         Equipamento?    @relation(fields: [equipamentoId], references: [id])
-  // Setor do chamado (nas telas, "Departamento" aparece como "Setor"). Opcional
-  // no banco por causa dos chamados antigos; pela tela é sempre informado.
+  // Setor RESPONSÁVEL PELO ATENDIMENTO (para onde o chamado vai: TI, RH...),
+  // não o setor de quem abriu. Nas telas, "Departamento" aparece como "Setor".
+  // Opcional no banco por causa dos chamados antigos; pela tela é sempre informado.
   departamentoId      Int?
   departamento        Departamento?   @relation(fields: [departamentoId], references: [id])
   // Assunto escolhido ao abrir o chamado (define a prioridade). Opcional por

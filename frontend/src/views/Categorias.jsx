@@ -9,7 +9,7 @@ const campos = [
     label: "Exige aprovação do gestor",
     type: "checkbox",
     default: false,
-    descricao: "Chamados desta categoria só são atendidos depois que o gestor do setor aprovar",
+    descricao: "Chamados desta categoria só são atendidos depois que o gestor do setor do solicitante aprovar",
   },
 ];
 

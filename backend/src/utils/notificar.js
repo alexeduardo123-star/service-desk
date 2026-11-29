@@ -79,8 +79,9 @@ export function buscarEquipe(deps = { prisma }) {
   });
 }
 
-// Gestores ativos do setor do chamado (quem aprova). Sem setor, ou sem gestor
-// cadastrado nele, o pedido vai para os administradores para não ficar parado.
+// Gestores ativos de um setor (quem aprova: o setor do solicitante, ver
+// setorDaAprovacao). Sem setor, ou sem gestor cadastrado nele, o pedido vai
+// para os administradores para não ficar parado.
 export async function buscarGestoresDoSetor(departamentoId, deps = { prisma }) {
   if (departamentoId) {
     const gestores = await deps.prisma.usuario.findMany({

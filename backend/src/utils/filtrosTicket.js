@@ -29,7 +29,8 @@ export function montarFiltroTickets(query = {}, user) {
   const prioridadeId = inteiroPositivo(query.prioridadeId);
   if (prioridadeId) where.prioridadeId = prioridadeId;
 
-  // Setor do chamado (model Departamento).
+  // Setor responsável pelo atendimento (Ticket.departamentoId; model Departamento).
+  // Não é o setor de quem abriu: é para onde o chamado vai (TI, Financeiro, RH...).
   const departamentoId = inteiroPositivo(query.departamentoId);
   if (departamentoId) where.departamentoId = departamentoId;
 

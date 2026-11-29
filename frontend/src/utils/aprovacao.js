@@ -1,7 +1,8 @@
 import { temPermissao } from "./permissoes";
 
 // Aprovação do gestor (categorias que exigem). O servidor é quem decide se o
-// gestor pode mesmo aprovar aquele chamado (só os do próprio setor); aqui só
+// gestor pode mesmo aprovar aquele chamado (só os pedidos de quem é do seu
+// setor: o setor do solicitante, não o setor responsável do chamado); aqui só
 // escondemos os botões de quem não tem a permissão.
 
 export function aguardandoAprovacao(ticket) {

@@ -4,6 +4,7 @@ import {
   erroDeAprovacao,
   erroAoDecidir,
   podeDecidirAprovacao,
+  setorDaAprovacao,
   comentarioDeAprovacao,
   comentarioDeRejeicao,
 } from "./aprovacao.js";
@@ -40,22 +41,39 @@ describe("erroAoDecidir", () => {
   });
 });
 
+describe("setorDaAprovacao", () => {
+  it("é o setor do solicitante, não o setor responsável do chamado", () => {
+    expect(setorDaAprovacao({ departamentoId: 1, solicitante: { id: 10, departamentoId: 3 } })).toBe(3);
+  });
+
+  it("fica null sem solicitante carregado ou solicitante sem setor", () => {
+    expect(setorDaAprovacao({ departamentoId: 1 })).toBeNull();
+    expect(setorDaAprovacao({ solicitante: { id: 10, departamentoId: null } })).toBeNull();
+    expect(setorDaAprovacao(null)).toBeNull();
+  });
+});
+
 describe("podeDecidirAprovacao", () => {
-  const ticket = { departamentoId: 3 };
+  // Chamado atendido pela TI (1), aberto por alguém do setor 3.
+  const ticket = { departamentoId: 1, solicitante: { id: 10, departamentoId: 3 } };
 
   it("ADMIN decide qualquer chamado", () => {
     expect(podeDecidirAprovacao({ papel: "ADMIN", departamentoId: null }, ticket)).toBe(true);
     expect(podeDecidirAprovacao({ papel: "ADMIN" }, { departamentoId: null })).toBe(true);
   });
 
-  it("gestor decide só os do seu setor", () => {
+  it("gestor decide só os pedidos de quem é do seu setor", () => {
     expect(podeDecidirAprovacao({ papel: "GESTOR", departamentoId: 3 }, ticket)).toBe(true);
     expect(podeDecidirAprovacao({ papel: "GESTOR", departamentoId: 4 }, ticket)).toBe(false);
   });
 
-  it("gestor sem setor, ou chamado sem setor, não decide", () => {
+  it("o gestor do setor que atende não decide pedido de outro setor", () => {
+    expect(podeDecidirAprovacao({ papel: "GESTOR", departamentoId: 1 }, ticket)).toBe(false);
+  });
+
+  it("gestor sem setor, ou solicitante sem setor, não decide", () => {
     expect(podeDecidirAprovacao({ papel: "GESTOR", departamentoId: null }, ticket)).toBe(false);
-    expect(podeDecidirAprovacao({ papel: "GESTOR", departamentoId: 3 }, { departamentoId: null })).toBe(false);
+    expect(podeDecidirAprovacao({ papel: "GESTOR", departamentoId: 3 }, { departamentoId: 3, solicitante: { id: 10, departamentoId: null } })).toBe(false);
     expect(podeDecidirAprovacao(null, ticket)).toBe(false);
   });
 });

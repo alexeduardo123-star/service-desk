@@ -23,7 +23,7 @@ describe("montarFiltroTickets", () => {
     expect(where).toEqual({ status: "FECHADO", categoriaId: 2, prioridadeId: 3 });
   });
 
-  it("filtra pelo setor do chamado", () => {
+  it("filtra pelo setor responsável do chamado", () => {
     expect(montarFiltroTickets({ departamentoId: "4" }, ADMIN)).toEqual({ departamentoId: 4 });
   });
 

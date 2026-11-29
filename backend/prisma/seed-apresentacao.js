@@ -10,6 +10,7 @@
 import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
+import { setorResponsavel } from "../src/utils/setorResponsavel.js";
 
 const prisma = new PrismaClient();
 
@@ -61,10 +62,19 @@ const USUARIOS = [
   ["Roberto Nunes", "roberto.nunes", "SOLICITANTE", "Diretor Administrativo", "Diretoria", 180, true],
   ["Larissa Gomes", "larissa.gomes", "SOLICITANTE", "Assistente Administrativa", "Diretoria", 85, true],
   ["Eduardo Barros", "eduardo.barros", "SOLICITANTE", "Vendedor Externo (desligado)", "Comercial", 165, false],
+  // Atendentes dos setores que não são a TI: atendem os chamados do seu setor.
+  ["Sérgio Tavares", "sergio.tavares", "TECNICO", "Analista de Contas a Pagar", "Financeiro", 135, true],
+  ["Priscila Duarte", "priscila.duarte", "TECNICO", "Analista de Departamento Pessoal", "RH", 125, true],
+  ["Vanessa Lopes", "vanessa.lopes", "TECNICO", "Analista de Suporte a Vendas", "Comercial", 115, true],
+  ["Gustavo Reis", "gustavo.reis", "TECNICO", "Analista de Logística", "Logística", 105, true],
+  ["Helena Prado", "helena.prado", "TECNICO", "Secretária Executiva", "Diretoria", 170, true],
 ];
 
 // Cenários de chamado. `conversa` é a troca de mensagens até a solução;
 // T = técnico, S = solicitante. `solucao` é o último comentário do técnico.
+// O setor do chamado é o que ATENDE aquele tipo de problema (setorResponsavel):
+// Hardware/Software/Rede/Acessos -> TI, pagamentos -> Financeiro, férias e
+// holerite -> RH, e assim por diante. Não é o setor de quem abriu.
 const CENARIOS = [
   { cat: "Hardware", pri: "Média", equip: "Notebook", titulo: "Notebook não liga",
     descricao: "Ao apertar o botão de energia o notebook não dá sinal nenhum. Ontem estava funcionando normalmente.",
@@ -158,6 +168,54 @@ const CENARIOS = [
     descricao: "Preciso de acesso de leitura ao módulo de relatórios financeiros.",
     conversa: [["T", "Preciso da aprovação do seu gestor. Pode pedir para ele responder aqui?"], ["S", "Ele aprovou por e-mail, vou encaminhar."]],
     solucao: "Aprovação recebida e acesso de leitura liberado." },
+  { cat: "Financeiro e pagamentos", pri: "Alta", equip: null, titulo: "Pagamento de fornecedor em atraso",
+    descricao: "O fornecedor de material de escritório cobrou a fatura de outubro, que aparece como não paga.",
+    conversa: [["T", "Pode me passar o número da nota fiscal?"], ["S", "NF 4512, vencida no dia 10."]],
+    solucao: "O pagamento estava na remessa devolvida pelo banco. Reenviado e comprovante encaminhado ao fornecedor." },
+  { cat: "Financeiro e pagamentos", pri: "Média", equip: null, titulo: "Reembolso de despesa de viagem",
+    descricao: "Enviei os comprovantes da viagem ao cliente há duas semanas e o reembolso ainda não caiu.",
+    conversa: [["T", "Recebi os comprovantes. Falta o recibo do táxi do dia 14, consegue anexar?"], ["S", "Anexei agora."]],
+    solucao: "Reembolso aprovado e programado para o próximo pagamento, na sexta-feira." },
+  { cat: "Financeiro e pagamentos", pri: "Média", equip: null, titulo: "Nota fiscal com valor divergente",
+    descricao: "A nota fiscal do serviço de manutenção veio com valor maior do que o contratado.",
+    conversa: [["T", "Vou conferir com o contrato e falar com o fornecedor."]],
+    solucao: "O fornecedor cancelou a nota e emitiu outra com o valor correto." },
+  { cat: "Departamento pessoal", pri: "Baixa", equip: null, titulo: "Solicitação de férias",
+    descricao: "Gostaria de programar 15 dias de férias a partir do dia 5 do mês que vem.",
+    conversa: [["T", "Seu gestor já está de acordo com o período?"], ["S", "Sim, ele aprovou por e-mail."]],
+    solucao: "Férias registradas. O aviso e o recibo chegam por e-mail 30 dias antes." },
+  { cat: "Departamento pessoal", pri: "Alta", equip: null, titulo: "Holerite com desconto indevido",
+    descricao: "Meu holerite deste mês veio com desconto de vale-transporte, mas eu não uso o benefício.",
+    conversa: [["T", "Verifiquei aqui: o cancelamento do benefício não foi lançado. Vou corrigir."]],
+    solucao: "Desconto estornado. O valor volta na folha do próximo mês." },
+  { cat: "Departamento pessoal", pri: "Baixa", equip: null, titulo: "Ajuste de ponto",
+    descricao: "Esqueci de registrar a saída ontem. Saí às 18h.",
+    conversa: [],
+    solucao: "Marcação ajustada. Lembre de registrar todas as batidas do dia." },
+  { cat: "Vendas e clientes", pri: "Média", equip: null, titulo: "Proposta comercial para novo cliente",
+    descricao: "Preciso de uma proposta com a tabela de preços atualizada para um cliente de Joinville.",
+    conversa: [["T", "Qual o volume estimado de pedidos por mês?"], ["S", "Cerca de 200 unidades."]],
+    solucao: "Proposta montada com desconto por volume e enviada para você revisar." },
+  { cat: "Vendas e clientes", pri: "Alta", equip: null, titulo: "Cadastro de cliente bloqueado para pedido",
+    descricao: "Não consigo lançar o pedido de venda porque o cadastro do cliente aparece como bloqueado.",
+    conversa: [["T", "O cadastro estava pendente de análise de crédito. Já pedi a liberação."]],
+    solucao: "Cadastro liberado depois da análise de crédito. O pedido já pode ser lançado." },
+  { cat: "Entregas e estoque", pri: "Alta", equip: null, titulo: "Entrega atrasada para cliente",
+    descricao: "O cliente ligou reclamando que a entrega prevista para ontem não chegou.",
+    conversa: [["T", "Estou rastreando com a transportadora."], ["S", "O cliente precisa até amanhã."], ["T", "A carga ficou retida na filial da transportadora e sai hoje à tarde."]],
+    solucao: "Entrega feita hoje às 16h. O cliente confirmou o recebimento." },
+  { cat: "Entregas e estoque", pri: "Baixa", equip: null, titulo: "Reposição de material de escritório",
+    descricao: "Acabaram as resmas de papel e os toners do setor.",
+    conversa: [],
+    solucao: "Material separado no estoque e entregue no setor." },
+  { cat: "Administrativo", pri: "Baixa", equip: null, titulo: "Reserva da sala de reuniões da diretoria",
+    descricao: "Preciso da sala da diretoria na quinta à tarde para receber um cliente.",
+    conversa: [["T", "A sala está livre das 14h às 17h. Reservo nesse horário?"], ["S", "Pode ser, obrigado!"]],
+    solucao: "Sala reservada e café agendado para as 14h." },
+  { cat: "Administrativo", pri: "Média", equip: null, titulo: "Assinatura de contrato com fornecedor",
+    descricao: "O contrato de manutenção das impressoras precisa da assinatura da diretoria até sexta.",
+    conversa: [["T", "Recebido. Vou colocar na pauta de assinaturas de quinta."]],
+    solucao: "Contrato assinado e enviado ao fornecedor." },
 ];
 
 const PESO_PRIORIDADE = { Baixa: 1, Média: 1, Alta: 1, Urgente: 1 };
@@ -185,6 +243,11 @@ async function gerarUsuariosEChamados() {
     ["Software", "Problemas com sistemas e aplicativos"],
     ["Rede", "Conectividade e acesso à rede"],
     ["Acessos", "Contas, senhas e permissões"],
+    ["Financeiro e pagamentos", "Pagamentos, notas fiscais e reembolsos"],
+    ["Departamento pessoal", "Férias, holerite, ponto e benefícios"],
+    ["Vendas e clientes", "Propostas, cadastro de clientes e pedidos"],
+    ["Entregas e estoque", "Entregas, fretes e material em estoque"],
+    ["Administrativo", "Salas, contratos e assuntos da diretoria"],
   ]) {
     categorias[nome] = await buscarOuCriar("categoria", { nome }, { nome, descricao });
   }
@@ -221,6 +284,15 @@ async function gerarUsuariosEChamados() {
   const solicitantesAtivos = Object.values(criados).filter((u) => u.papel === "SOLICITANTE" && u.ativo);
   if (solicitanteTeste) solicitantesAtivos.push(solicitanteTeste, solicitanteTeste);
   const ex = criados["eduardo.barros"];
+
+  // Quem atende cada setor: a TI tem a equipe de suporte; os outros setores, os
+  // seus atendentes (papel TECNICO daquele setor).
+  const atendentesPorSetor = { TI: tecnicos };
+  for (const u of Object.values(criados)) {
+    if (u.papel !== "TECNICO" || u.departamentoId === deps.TI.id) continue;
+    const setor = Object.keys(deps).find((nome) => deps[nome].id === u.departamentoId);
+    (atendentesPorSetor[setor] ??= []).push(u);
+  }
 
   // ---- Equipamentos (um por solicitante + impressoras dos setores) ----
   const equipamentosPorUsuario = new Map();
@@ -282,7 +354,9 @@ async function gerarUsuariosEChamados() {
       }
     }
 
-    const tecnico = status === "ABERTO" ? null : sortear(tecnicos);
+    // Setor que atende este tipo de problema (não o setor de quem abriu).
+    const setor = setorResponsavel({ categoria: cenario.cat, titulo: cenario.titulo, descricao: cenario.descricao }) ?? "TI";
+    const tecnico = status === "ABERTO" ? null : sortear(atendentesPorSetor[setor] ?? tecnicos);
 
     let equipamentoId = null;
     if (cenario.equip === "Impressora") equipamentoId = impressoras[nomeDepPorId[solicitante.departamentoId]]?.id ?? null;
@@ -317,7 +391,7 @@ async function gerarUsuariosEChamados() {
         descricao: cenario.descricao,
         status,
         solicitanteId: solicitante.id,
-        departamentoId: solicitante.departamentoId,
+        departamentoId: deps[setor].id,
         tecnicoId: tecnico?.id ?? null,
         categoriaId: categorias[cenario.cat].id,
         prioridadeId: prioridade.id,
@@ -366,6 +440,10 @@ async function gerarUsuariosEChamados() {
   console.log("Histórico da apresentação criado:");
   console.log(`  ${USUARIOS.length} usuários (senha 123456), ${equipamentosPorUsuario.size + 4} equipamentos`);
   console.log(`  ${chamadosCriados.length} chamados nos últimos 90 dias:`, porStatus);
+  const nomeSetor = Object.fromEntries(Object.entries(deps).map(([n, d]) => [d.id, n]));
+  const porSetor = {};
+  for (const { ticket } of chamadosCriados) porSetor[nomeSetor[ticket.departamentoId]] = (porSetor[nomeSetor[ticket.departamentoId]] ?? 0) + 1;
+  console.log("  Por setor responsável:", porSetor);
   console.log(`  ${totalComentarios} comentários, ${notificacoes.length} notificações`);
   console.log("  Logins sugeridos: patricia.mendes@servicedesk.com (admin), rafael.lima@servicedesk.com (técnico), ana.souza@servicedesk.com (solicitante)");
 }

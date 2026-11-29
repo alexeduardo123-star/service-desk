@@ -43,7 +43,8 @@ const colaboradoresSelect = {
 };
 
 const include = {
-  solicitante: { select: { id: true, nome: true } },
+  // departamentoId do solicitante: é o setor cujo gestor decide a aprovação.
+  solicitante: { select: { id: true, nome: true, departamentoId: true } },
   tecnico: { select: { id: true, nome: true } },
   categoria: true,
   prioridade: true,
@@ -335,7 +336,7 @@ async function prepararDecisao(req) {
     select: { papel: true, departamentoId: true },
   });
   if (!podeDecidirAprovacao(aprovador, ticket)) {
-    return { erro: { status: 403, mensagem: "Só o gestor do setor do chamado pode decidir a aprovação" } };
+    return { erro: { status: 403, mensagem: "Só o gestor do setor do solicitante pode decidir a aprovação" } };
   }
   return { ticket };
 }

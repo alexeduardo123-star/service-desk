@@ -46,7 +46,14 @@ function renderizar() {
   );
 }
 
-const campoSetor = () => screen.getByRole("combobox", { name: /Setor/ });
+const campoSetor = () => screen.getByRole("combobox", { name: "Setor responsável" });
+
+// O setor responsável não vem preenchido: o teste escolhe (depois que as
+// opções carregam).
+async function escolherSetor(id) {
+  await screen.findByRole("option", { name: SETORES.find((s) => String(s.id) === id).nome });
+  fireEvent.change(campoSetor(), { target: { value: id } });
+}
 
 function preencherObrigatorios() {
   fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Impressora" } });
@@ -69,10 +76,6 @@ beforeEach(() => {
 describe("NovoTicket: sugestões da base de conhecimento", () => {
   const SUGESTAO = { id: 3, titulo: "Impressora não imprime", trecho: "Reinicie o spooler de impressão.", categoriaId: 5 };
   const blocoSugestoes = () => screen.findByRole("region", { name: "Isso pode resolver seu problema" });
-
-  beforeEach(() => {
-    usuarioService.me.mockResolvedValue({ id: 10, departamentoId: 2 });
-  });
 
   it("depois de uma pausa na digitação, busca com o título e a descrição e mostra o bloco", async () => {
     baseConhecimentoService.sugestoes.mockResolvedValue([SUGESTAO]);
@@ -136,7 +139,7 @@ describe("NovoTicket: sugestões da base de conhecimento", () => {
   it("erro na sugestão é ignorado: sem aviso, sem bloco, e o chamado abre normalmente", async () => {
     baseConhecimentoService.sugestoes.mockRejectedValue(new Error("fora do ar"));
     renderizar();
-    await waitFor(() => expect(campoSetor()).toHaveValue("2"));
+    await escolherSetor("2");
 
     preencherObrigatorios();
     await waitFor(() => expect(baseConhecimentoService.sugestoes).toHaveBeenCalled());
@@ -152,7 +155,7 @@ describe("NovoTicket: sugestões da base de conhecimento", () => {
     // Promessa que nunca resolve: a busca fica "pendurada" para sempre.
     baseConhecimentoService.sugestoes.mockReturnValue(new Promise(() => {}));
     renderizar();
-    await waitFor(() => expect(campoSetor()).toHaveValue("2"));
+    await escolherSetor("2");
 
     preencherObrigatorios();
     await waitFor(() => expect(baseConhecimentoService.sugestoes).toHaveBeenCalled());
@@ -170,71 +173,44 @@ describe("NovoTicket: sugestões da base de conhecimento", () => {
   });
 });
 
-describe("NovoTicket: setor", () => {
-  it("já vem com o setor do usuário logado", async () => {
+describe("NovoTicket: setor responsável", () => {
+  it("não vem preenchido com o setor de quem abre o chamado", async () => {
     usuarioService.me.mockResolvedValue({ id: 10, departamentoId: 2 });
     renderizar();
+    await screen.findByRole("option", { name: "Financeiro" });
 
-    await waitFor(() => expect(campoSetor()).toHaveValue("2"));
-    expect(screen.getByRole("option", { name: "Financeiro" }).selected).toBe(true);
-    expect(screen.queryByText(/não tem setor cadastrado/)).not.toBeInTheDocument();
+    expect(campoSetor()).toHaveValue("");
+    expect(campoSetor()).toBeRequired();
+    // A tela nem busca mais o perfil para sugerir o setor.
+    expect(usuarioService.me).not.toHaveBeenCalled();
   });
 
-  it("permite trocar o setor e envia o escolhido", async () => {
-    usuarioService.me.mockResolvedValue({ id: 10, departamentoId: 2 });
+  it("explica que é o setor que vai atender", async () => {
     renderizar();
-    await waitFor(() => expect(campoSetor()).toHaveValue("2"));
+    expect(await screen.findByText(/Para qual setor é o chamado/)).toBeInTheDocument();
+  });
+
+  it("sem escolher o setor responsável, não envia", async () => {
+    renderizar();
+    await screen.findByRole("option", { name: "TI" });
 
     preencherObrigatorios();
-    fireEvent.change(campoSetor(), { target: { value: "1" } });
+    fireEvent.submit(screen.getByRole("button", { name: "Abrir chamado" }).closest("form"));
+
+    expect(notificar).toHaveBeenCalledWith("Escolha o setor responsável pelo chamado", "erro");
+    expect(ticketService.criar).not.toHaveBeenCalled();
+  });
+
+  it("envia o setor responsável escolhido", async () => {
+    renderizar();
+    await escolherSetor("1");
+
+    preencherObrigatorios();
     fireEvent.click(screen.getByRole("button", { name: "Abrir chamado" }));
 
     await waitFor(() => expect(ticketService.criar).toHaveBeenCalled());
     expect(ticketService.criar.mock.calls[0][0]).toMatchObject({ departamentoId: 1, categoriaId: 5, prioridadeId: 6 });
     expect(navigate).toHaveBeenCalledWith("/tickets/99");
-  });
-
-  it("usuário sem setor: campo vazio, obrigatório e com aviso", async () => {
-    usuarioService.me.mockResolvedValue({ id: 10, departamentoId: null });
-    renderizar();
-
-    expect(await screen.findByText(/não tem setor cadastrado/)).toBeInTheDocument();
-    expect(campoSetor()).toHaveValue("");
-    expect(campoSetor()).toBeRequired();
-
-    preencherObrigatorios();
-    fireEvent.submit(screen.getByRole("button", { name: "Abrir chamado" }).closest("form"));
-
-    expect(notificar).toHaveBeenCalledWith("Escolha o setor do chamado", "erro");
-    expect(ticketService.criar).not.toHaveBeenCalled();
-  });
-
-  it("usuário sem setor consegue abrir depois de escolher", async () => {
-    usuarioService.me.mockResolvedValue({ id: 10, departamentoId: null });
-    renderizar();
-    await screen.findByText(/não tem setor cadastrado/);
-    await screen.findByRole("option", { name: "TI" });
-
-    preencherObrigatorios();
-    fireEvent.change(campoSetor(), { target: { value: "1" } });
-    fireEvent.click(screen.getByRole("button", { name: "Abrir chamado" }));
-
-    await waitFor(() => expect(ticketService.criar).toHaveBeenCalled());
-    expect(ticketService.criar.mock.calls[0][0].departamentoId).toBe(1);
-  });
-
-  it("não sobrescreve o setor que a pessoa já escolheu se o perfil chegar depois", async () => {
-    let responder;
-    usuarioService.me.mockReturnValue(new Promise((r) => (responder = r)));
-    renderizar();
-    await screen.findByRole("option", { name: "TI" });
-
-    fireEvent.change(campoSetor(), { target: { value: "1" } });
-    responder({ id: 10, departamentoId: 2 });
-
-    await waitFor(() => expect(usuarioService.me).toHaveBeenCalled());
-    await Promise.resolve();
-    expect(campoSetor()).toHaveValue("1");
   });
 });
 
@@ -245,7 +221,6 @@ describe("NovoTicket: assunto", () => {
   ];
 
   beforeEach(() => {
-    usuarioService.me.mockResolvedValue({ id: 10, departamentoId: 2 });
     prioridadeService.listar.mockResolvedValue([
       { id: 6, nome: "Média" },
       { id: 7, nome: "Alta" },
@@ -258,7 +233,7 @@ describe("NovoTicket: assunto", () => {
     assuntoService.listar.mockResolvedValue([]);
     renderizar();
 
-    await waitFor(() => expect(campoSetor()).toHaveValue("2"));
+    await screen.findByRole("option", { name: "TI" });
     expect(screen.queryByRole("combobox", { name: "Assunto" })).not.toBeInTheDocument();
   });
 
@@ -283,7 +258,7 @@ describe("NovoTicket: assunto", () => {
   it("envia o assunto escolhido ao abrir o chamado", async () => {
     renderizar();
     await screen.findByRole("option", { name: "Acessos — Novo acesso" });
-    await waitFor(() => expect(campoSetor()).toHaveValue("2"));
+    await escolherSetor("2");
 
     fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Acesso ERP" } });
     fireEvent.change(screen.getByLabelText("Descrição"), { target: { value: "Preciso do ERP" } });
@@ -305,7 +280,6 @@ describe("NovoTicket: formulário do assunto", () => {
   ];
 
   beforeEach(() => {
-    usuarioService.me.mockResolvedValue({ id: 10, departamentoId: 2 });
     prioridadeService.listar.mockResolvedValue([{ id: 7, nome: "Alta" }]);
     assuntoService.listar.mockResolvedValue([
       { id: 8, nome: "Novo acesso", ativo: true, servico: { nome: "Acessos" }, prioridadeId: 7 },
@@ -316,7 +290,7 @@ describe("NovoTicket: formulário do assunto", () => {
   async function escolherAssuntoComFormulario() {
     renderizar();
     await screen.findByRole("option", { name: "Acessos — Novo acesso" });
-    await waitFor(() => expect(campoSetor()).toHaveValue("2"));
+    await escolherSetor("2");
     fireEvent.change(screen.getByRole("combobox", { name: "Assunto" }), { target: { value: "8" } });
     await screen.findByLabelText(/Sistema/);
   }
